@@ -26,6 +26,10 @@ final class VideoRenderer {
     func reset() {
         layer.flushAndRemoveImage()
         waitingForKey = true
+        // Forget the old stream's parameters so the size is reported again for the new one.
+        sps = nil
+        pps = nil
+        format = nil
     }
 
     func enqueue(_ accessUnit: Data, isKey: Bool) {

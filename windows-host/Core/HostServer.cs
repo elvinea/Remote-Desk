@@ -121,7 +121,11 @@ internal sealed class HostServer : IDisposable
             session.VideoStarting = starting =>
             {
                 // One stream at a time: stop any other device's video.
-                foreach (var other in _sessions.Values.Where(o => o.Id != starting.Id)) other.StopVideo();
+                foreach (var other in _sessions.Values.Where(o => o.Id != starting.Id))
+                {
+                    other.StopVideo();
+                    other.StopAudio();
+                }
             };
             _sessions[session.Id] = session;
             SessionsChanged?.Invoke();
@@ -135,6 +139,7 @@ internal sealed class HostServer : IDisposable
             finally
             {
                 session.StopVideo();
+                session.StopAudio();
                 _sessions.TryRemove(session.Id, out var _removed);
                 SessionsChanged?.Invoke();
                 Log.Info($"Session ended: {deviceName}");

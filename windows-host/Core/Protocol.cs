@@ -6,7 +6,7 @@ namespace RemoteDesk.Host.Core;
 
 /// <summary>
 /// Frames: 4-byte big-endian length (of everything after it), 1-byte kind, payload.
-/// Kind 0 = UTF-8 JSON control message with a "type" field. Kind 1 = video access unit.
+/// Kind 0 = UTF-8 JSON control message with a "type" field. Kind 1 = video access unit. Kind 2 = audio.
 /// See docs/protocol.md.
 /// </summary>
 internal static class Protocol
@@ -17,6 +17,7 @@ internal static class Protocol
 
     public const byte KindJson = 0;
     public const byte KindVideo = 1;
+    public const byte KindAudio = 2;
 
     /// <summary>Largest frame accepted from the phone (it only sends small messages).</summary>
     private const int MaxIncomingBytes = 64 * 1024;

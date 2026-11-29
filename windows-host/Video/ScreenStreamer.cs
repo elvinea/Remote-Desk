@@ -3,14 +3,33 @@ using RemoteDesk.Host.Core;
 
 namespace RemoteDesk.Host.Video;
 
-internal sealed record StreamSettings(int MaxHeight, int Fps, int BitrateKbps)
+internal sealed record StreamSettings(int MaxHeight, int Fps, int BitrateKbps, int Screen)
 {
-    public static StreamSettings Default { get; } = new(1080, 60, 15000);
+    public static StreamSettings Default { get; } = new(1080, 60, 15000, 0);
 
     public StreamSettings Clamp() => new(
         Math.Clamp(MaxHeight, 360, 2160),
         Math.Clamp(Fps, 15, 120),
-        Math.Clamp(BitrateKbps, 1000, 80000));
+        Math.Clamp(BitrateKbps, 1000, 80000),
+        Math.Clamp(Screen, 0, Math.Max(0, ScreenList.All.Count - 1)));
+}
+
+internal sealed record ScreenInfo(int Index, string Name, Rectangle Bounds, bool Primary);
+
+/// <summary>The PC's monitors, in Windows display order (DISPLAY1, DISPLAY2, …).</summary>
+internal static class ScreenList
+{
+    public static IReadOnlyList<ScreenInfo> All =>
+        System.Windows.Forms.Screen.AllScreens
+            .OrderBy(s => DisplayNumber(s.DeviceName))
+            .Select((s, i) => new ScreenInfo(i, $"Screen {i + 1}", s.Bounds, s.Primary))
+            .ToList();
+
+    private static int DisplayNumber(string deviceName)
+    {
+        var digits = new string(deviceName.Where(char.IsDigit).ToArray());
+        return int.TryParse(digits, out var n) ? n : int.MaxValue;
+    }
 }
 
 /// <summary>
@@ -32,6 +51,7 @@ internal sealed class ScreenStreamer : IDisposable
 
     public string? Encoder { get; private set; }
     public string? CaptureMethod { get; private set; }
+    public int Screen { get; private set; }
 
     /// <summary>Raised on a background thread for every encoded frame (access unit, isKeyframe).</summary>
     public event Action<byte[], bool>? AccessUnit;
@@ -55,6 +75,7 @@ internal sealed class ScreenStreamer : IDisposable
             throw new InvalidOperationException("ffmpeg.exe is missing next to RemoteDesk.Host.exe.");
 
         settings = settings.Clamp();
+        Screen = settings.Screen;
         Encoder = await PickEncoderAsync();
 
         // Desktop Duplication (fast, GPU) first; GDI capture as a fallback for older systems.
@@ -62,7 +83,7 @@ internal sealed class ScreenStreamer : IDisposable
         {
             CaptureMethod = method;
             var args = BuildArgs(method, Encoder, settings);
-            Log.Info($"Starting ffmpeg ({method}, {Encoder}, {settings.MaxHeight}p{settings.Fps} @ {settings.BitrateKbps} kbps)");
+            Log.Info($"Starting ffmpeg ({method}, {Encoder}, screen {settings.Screen + 1}, {settings.MaxHeight}p{settings.Fps} @ {settings.BitrateKbps} kbps)");
             StartProcess(args);
 
             // Give it a moment: if it dies straight away, try the next method.
@@ -86,11 +107,18 @@ internal sealed class ScreenStreamer : IDisposable
 
         if (method == "ddagrab")
         {
-            a.AddRange(new[] { "-filter_complex", $"ddagrab=output_idx=0:framerate={s.Fps}:draw_mouse=1,hwdownload,format=bgra,{scale}" });
+            a.AddRange(new[] { "-filter_complex", $"ddagrab=output_idx={s.Screen}:framerate={s.Fps}:draw_mouse=1,hwdownload,format=bgra,{scale}" });
         }
         else
         {
-            a.AddRange(new[] { "-f", "gdigrab", "-framerate", s.Fps.ToString(), "-draw_mouse", "1", "-i", "desktop", "-vf", scale });
+            var screens = ScreenList.All;
+            var b = screens.Count > s.Screen ? screens[s.Screen].Bounds : System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
+            a.AddRange(new[]
+            {
+                "-f", "gdigrab", "-framerate", s.Fps.ToString(), "-draw_mouse", "1",
+                "-offset_x", b.X.ToString(), "-offset_y", b.Y.ToString(), "-video_size", $"{b.Width}x{b.Height}",
+                "-i", "desktop", "-vf", scale,
+            });
         }
 
         a.AddRange(new[] { "-c:v", encoder });

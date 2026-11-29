@@ -1,5 +1,7 @@
 using System.Net.Security;
 using System.Text.Json.Nodes;
+using System.Threading.Channels;
+using RemoteDesk.Host.Audio;
 using RemoteDesk.Host.Video;
 
 namespace RemoteDesk.Host.Core;
@@ -13,6 +15,9 @@ internal sealed class Session : IDisposable
     private ScreenStreamer? _streamer;
     private VideoSender? _sender;
     private CancellationTokenSource? _videoCts;
+    private AudioStreamer? _audio;
+    private Channel<byte[]>? _audioQueue;
+    private static readonly byte[] AudioFormatPcm16Stereo48k = { 1 };
 
     public Guid Id { get; } = Guid.NewGuid();
     public string DeviceId { get; }
@@ -48,12 +53,22 @@ internal sealed class Session : IDisposable
                     var settings = new StreamSettings(
                         (int?)msg["maxHeight"] ?? StreamSettings.Default.MaxHeight,
                         (int?)msg["fps"] ?? StreamSettings.Default.Fps,
-                        (int?)msg["bitrateKbps"] ?? StreamSettings.Default.BitrateKbps);
+                        (int?)msg["bitrateKbps"] ?? StreamSettings.Default.BitrateKbps,
+                        (int?)msg["screen"] ?? 0);
                     _ = StartVideoAsync(settings);
                     break;
 
                 case "stopVideo":
                     StopVideo();
+                    break;
+
+                case "startAudio":
+                    VideoStarting?.Invoke(this);
+                    StartAudio();
+                    break;
+
+                case "stopAudio":
+                    StopAudio();
                     break;
 
                 case "bye":
@@ -108,6 +123,15 @@ internal sealed class Session : IDisposable
                 ["type"] = "videoStarted",
                 ["encoder"] = streamer.Encoder,
                 ["capture"] = streamer.CaptureMethod,
+                ["screen"] = streamer.Screen,
+                ["screens"] = new JsonArray(ScreenList.All.Select(sc => (JsonNode)new JsonObject
+                {
+                    ["index"] = sc.Index,
+                    ["name"] = sc.Name,
+                    ["width"] = sc.Bounds.Width,
+                    ["height"] = sc.Bounds.Height,
+                    ["primary"] = sc.Primary,
+                }).ToArray()),
             });
         }
         catch (Exception ex)
@@ -120,6 +144,63 @@ internal sealed class Session : IDisposable
             }
             catch { }
         }
+    }
+
+    private void StartAudio()
+    {
+        StopAudio();
+        var queue = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(20)
+        {
+            SingleReader = true,
+            SingleWriter = true,
+            FullMode = BoundedChannelFullMode.DropOldest, // network slow: lose the oldest sound, keep it live
+        });
+        var audio = new AudioStreamer();
+        audio.Pcm += pcm => queue.Writer.TryWrite(pcm);
+
+        lock (_videoGate)
+        {
+            _audio = audio;
+            _audioQueue = queue;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await foreach (var pcm in queue.Reader.ReadAllAsync(Cts.Token))
+                    await SendFrameAsync(Protocol.KindAudio, AudioFormatPcm16Stereo48k, pcm);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { Log.Error("Audio send failed", ex); }
+        });
+
+        try
+        {
+            audio.Start();
+            Log.Info($"Audio streaming to {DeviceName}");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Audio start failed", ex);
+            StopAudio();
+            _ = SendJsonAsync(new JsonObject { ["type"] = "audioError", ["reason"] = "Couldn't capture the PC's sound." });
+        }
+    }
+
+    public void StopAudio()
+    {
+        AudioStreamer? audio;
+        Channel<byte[]>? queue;
+        lock (_videoGate)
+        {
+            audio = _audio;
+            queue = _audioQueue;
+            _audio = null;
+            _audioQueue = null;
+        }
+        audio?.Dispose();
+        queue?.Writer.TryComplete();
     }
 
     public void StopVideo()
@@ -148,6 +229,7 @@ internal sealed class Session : IDisposable
     public void Close()
     {
         StopVideo();
+        StopAudio();
         try { Cts.Cancel(); } catch { }
         try { _ssl.Close(); } catch { }
     }
@@ -155,6 +237,7 @@ internal sealed class Session : IDisposable
     public void Dispose()
     {
         StopVideo();
+        StopAudio();
         _writeLock.Dispose();
     }
 }
