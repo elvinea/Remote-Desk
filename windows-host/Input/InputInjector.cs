@@ -20,6 +20,13 @@ internal sealed class InputInjector
     private const byte MsgButton = 0x04;     // u8 button (0 left, 1 right, 2 middle), u8 down
     private const byte MsgScroll = 0x05;     // i16 dx, i16 dy (120 = one notch)
     private const byte MsgText = 0x06;       // UTF-8 text
+    private const byte MsgPad = 0x07;        // u8 index, u16 buttons, i16 lx, ly, rx, ry, u8 lt, rt
+
+    private VirtualGamepad? _pad;
+    private bool _padProblemReported;
+
+    /// <summary>Called once if the controller can't be created (driver missing).</summary>
+    public Action<string>? OnProblem { get; set; }
 
     private readonly HashSet<ushort> _keysDown = new();
     private readonly HashSet<byte> _buttonsDown = new();
@@ -54,11 +61,33 @@ internal sealed class InputInjector
                 case MsgText:
                     Text(Encoding.UTF8.GetString(p));
                     break;
+                case MsgPad when p.Length >= 13:
+                    Pad(p);
+                    break;
             }
         }
         catch (Exception ex)
         {
             Log.Error("Input injection failed", ex);
+        }
+    }
+
+    // MARK: controller
+
+    private void Pad(ReadOnlySpan<byte> p)
+    {
+        _pad ??= new VirtualGamepad();
+        var ok = _pad.Update(
+            BinaryPrimitives.ReadUInt16LittleEndian(p[1..]),
+            BinaryPrimitives.ReadInt16LittleEndian(p[3..]),
+            BinaryPrimitives.ReadInt16LittleEndian(p[5..]),
+            BinaryPrimitives.ReadInt16LittleEndian(p[7..]),
+            BinaryPrimitives.ReadInt16LittleEndian(p[9..]),
+            p[11], p[12]);
+        if (!ok && !_padProblemReported && _pad.Problem is { } problem)
+        {
+            _padProblemReported = true;
+            OnProblem?.Invoke(problem);
         }
     }
 
@@ -196,6 +225,8 @@ internal sealed class InputInjector
             uint flag = b switch { 0 => MOUSEEVENTF_LEFTUP, 1 => MOUSEEVENTF_RIGHTUP, _ => MOUSEEVENTF_MIDDLEUP };
             Send(Mouse(0, 0, flag));
         }
+        _pad?.Dispose(); // unplugs the virtual controller
+        _pad = null;
     }
 
     // MARK: Win32

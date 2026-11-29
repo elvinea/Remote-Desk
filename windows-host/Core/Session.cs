@@ -37,6 +37,7 @@ internal sealed class Session : IDisposable
         Cts = cts;
         _ssl = ssl;
         _input.CurrentScreen = () => _currentScreen;
+        _input.OnProblem = problem => _ = SendJsonAsync(new JsonObject { ["type"] = "controllerError", ["reason"] = problem });
     }
 
     public async Task RunAsync()
