@@ -1,0 +1,160 @@
+using System.Net.Security;
+using System.Text.Json.Nodes;
+using RemoteDesk.Host.Video;
+
+namespace RemoteDesk.Host.Core;
+
+/// <summary>One connected, authenticated device.</summary>
+internal sealed class Session : IDisposable
+{
+    private readonly SslStream _ssl;
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private readonly object _videoGate = new();
+    private ScreenStreamer? _streamer;
+    private VideoSender? _sender;
+    private CancellationTokenSource? _videoCts;
+
+    public Guid Id { get; } = Guid.NewGuid();
+    public string DeviceId { get; }
+    public string DeviceName { get; }
+    public CancellationTokenSource Cts { get; }
+
+    /// <summary>Called before this session starts streaming, so other sessions can stop theirs.</summary>
+    public Action<Session>? VideoStarting;
+
+    public Session(string deviceId, string deviceName, CancellationTokenSource cts, SslStream ssl)
+    {
+        DeviceId = deviceId;
+        DeviceName = deviceName;
+        Cts = cts;
+        _ssl = ssl;
+    }
+
+    public async Task RunAsync()
+    {
+        var ct = Cts.Token;
+        while (!ct.IsCancellationRequested)
+        {
+            var msg = await Protocol.ReadAsync(_ssl, ct);
+            if (msg is null) return;
+
+            switch ((string?)msg["type"])
+            {
+                case "ping":
+                    await SendJsonAsync(new JsonObject { ["type"] = "pong", ["t"] = msg["t"]?.DeepClone() });
+                    break;
+
+                case "startVideo":
+                    var settings = new StreamSettings(
+                        (int?)msg["maxHeight"] ?? StreamSettings.Default.MaxHeight,
+                        (int?)msg["fps"] ?? StreamSettings.Default.Fps,
+                        (int?)msg["bitrateKbps"] ?? StreamSettings.Default.BitrateKbps);
+                    _ = StartVideoAsync(settings);
+                    break;
+
+                case "stopVideo":
+                    StopVideo();
+                    break;
+
+                case "bye":
+                    return;
+            }
+        }
+    }
+
+    public Task SendJsonAsync(JsonObject message) =>
+        SendFrameAsync(Protocol.KindJson, ReadOnlyMemory<byte>.Empty,
+            System.Text.Encoding.UTF8.GetBytes(message.ToJsonString()));
+
+    private async Task SendFrameAsync(byte kind, ReadOnlyMemory<byte> prefix, ReadOnlyMemory<byte> payload)
+    {
+        await _writeLock.WaitAsync(Cts.Token);
+        try
+        {
+            await Protocol.WriteFrameAsync(_ssl, kind, prefix, payload, Cts.Token);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    private async Task StartVideoAsync(StreamSettings settings)
+    {
+        VideoStarting?.Invoke(this);
+        StopVideo();
+
+        var streamer = new ScreenStreamer();
+        var sender = new VideoSender(SendFrameAsync);
+        var videoCts = CancellationTokenSource.CreateLinkedTokenSource(Cts.Token);
+
+        lock (_videoGate)
+        {
+            _streamer = streamer;
+            _sender = sender;
+            _videoCts = videoCts;
+        }
+
+        streamer.AccessUnit += sender.Offer;
+        streamer.Failed += reason => _ = SendJsonAsync(new JsonObject { ["type"] = "videoError", ["reason"] = reason });
+        _ = sender.RunAsync(videoCts.Token);
+
+        try
+        {
+            await streamer.StartAsync(settings);
+            Log.Info($"Streaming to {DeviceName} with {streamer.Encoder} ({streamer.CaptureMethod})");
+            await SendJsonAsync(new JsonObject
+            {
+                ["type"] = "videoStarted",
+                ["encoder"] = streamer.Encoder,
+                ["capture"] = streamer.CaptureMethod,
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Video start failed", ex);
+            StopVideo();
+            try
+            {
+                await SendJsonAsync(new JsonObject { ["type"] = "videoError", ["reason"] = ex.Message });
+            }
+            catch { }
+        }
+    }
+
+    public void StopVideo()
+    {
+        ScreenStreamer? streamer;
+        VideoSender? sender;
+        CancellationTokenSource? cts;
+        lock (_videoGate)
+        {
+            streamer = _streamer;
+            sender = _sender;
+            cts = _videoCts;
+            _streamer = null;
+            _sender = null;
+            _videoCts = null;
+        }
+
+        if (streamer is null) return;
+        if (sender is not null) Log.Info($"Video stopped for {DeviceName}: {sender.Sent} frames sent, {sender.Dropped} dropped");
+        streamer.Dispose();
+        sender?.Complete();
+        try { cts?.Cancel(); } catch { }
+        cts?.Dispose();
+    }
+
+    public void Close()
+    {
+        StopVideo();
+        try { Cts.Cancel(); } catch { }
+        try { _ssl.Close(); } catch { }
+    }
+
+    public void Dispose()
+    {
+        StopVideo();
+        _writeLock.Dispose();
+    }
+}

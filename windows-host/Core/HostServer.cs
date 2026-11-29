@@ -117,7 +117,12 @@ internal sealed class HostServer : IDisposable
             var (deviceId, deviceName) = await AuthenticateAsync(first, ssl, remote, cts.Token);
             if (deviceId is null) return;
 
-            var session = new Session(Guid.NewGuid(), deviceId, deviceName!, cts, ssl);
+            using var session = new Session(deviceId, deviceName!, cts, ssl);
+            session.VideoStarting = starting =>
+            {
+                // One stream at a time: stop any other device's video.
+                foreach (var other in _sessions.Values.Where(o => o.Id != starting.Id)) other.StopVideo();
+            };
             _sessions[session.Id] = session;
             SessionsChanged?.Invoke();
             DeviceConnected?.Invoke(deviceName!);
@@ -125,10 +130,11 @@ internal sealed class HostServer : IDisposable
 
             try
             {
-                await SessionLoopAsync(ssl, cts.Token);
+                await session.RunAsync();
             }
             finally
             {
+                session.StopVideo();
                 _sessions.TryRemove(session.Id, out var _removed);
                 SessionsChanged?.Invoke();
                 Log.Info($"Session ended: {deviceName}");
@@ -195,25 +201,6 @@ internal sealed class HostServer : IDisposable
         }
     }
 
-    private static async Task SessionLoopAsync(Stream ssl, CancellationToken ct)
-    {
-        while (!ct.IsCancellationRequested)
-        {
-            var msg = await Protocol.ReadAsync(ssl, ct);
-            if (msg is null) return;
-
-            switch ((string?)msg["type"])
-            {
-                case "ping":
-                    await Protocol.WriteAsync(ssl, new JsonObject { ["type"] = "pong", ["t"] = msg["t"]?.DeepClone() }, ct);
-                    break;
-                case "bye":
-                    return;
-                // Phase 2b+: stream control, input, etc.
-            }
-        }
-    }
-
     private JsonObject Welcome(string type) => new()
     {
         ["type"] = type,
@@ -245,14 +232,5 @@ internal sealed class HostServer : IDisposable
         _stop.Cancel();
         DisconnectAll();
         _listener?.Stop();
-    }
-
-    private sealed record Session(Guid Id, string DeviceId, string DeviceName, CancellationTokenSource Cts, SslStream Stream)
-    {
-        public void Close()
-        {
-            try { Cts.Cancel(); } catch { }
-            try { Stream.Close(); } catch { }
-        }
     }
 }
