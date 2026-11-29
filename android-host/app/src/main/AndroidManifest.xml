@@ -3,7 +3,8 @@
 
     <application
         android:label="Remote Desk Host"
-        android:icon="@android:drawable/ic_menu_view"
+        android:icon="@mipmap/ic_launcher"
+        android:banner="@drawable/tv_banner"
         android:allowBackup="false"
         android:theme="@android:style/Theme.DeviceDefault">
 

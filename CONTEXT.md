@@ -26,9 +26,23 @@ Read this first when picking the project back up.
 
 ## Status
 
-- [x] Phase 1 code: repo scaffold, three skeleton apps, three CI workflows
-- [ ] Phase 1 done-when: blank iPhone app installed via Sideloadly from an Actions build
-- [ ] Phase 2: Windows video (discovery, pairing, encrypted stream)
+- [x] Phase 1: repo scaffold, three skeleton apps, three CI workflows — all builds green, iPhone app installed, Windows tray app runs
+- [x] Icons for all three apps (`tools/make_icons.py` regenerates them)
+- [ ] Phase 2a (code written, needs testing): QR pairing, pinned-TLS connection, Bonjour discovery, paired-devices window, Face ID lock, latency display
+- [ ] Phase 2b: Windows screen streaming to iPhone (capture, H.264, decode)
+- Android testing deferred by James until Windows → iPhone works
+
+## Phase 2a test checklist
+
+1. Run the new Windows host; allow it through the firewall on **Private networks**.
+2. Tray → Pair new device… → QR window.
+3. iPhone → Hosts → scan → "Paired with <PC>".
+4. Tap the PC → "Connected", round-trip ms updates every 2 s.
+5. Tray menu shows "Connected: <iPhone>"; Disconnect all drops it.
+6. Paired devices… → Remove → iPhone gets "doesn't recognise this iPhone".
+7. Settings → Require Face ID → background the app → reopen asks for Face ID.
+
+Host log: tray → Open log folder → `host.log`.
 
 ## Known open items
 

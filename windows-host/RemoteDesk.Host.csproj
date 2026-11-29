@@ -8,10 +8,24 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>RemoteDesk.Host</AssemblyName>
     <RootNamespace>RemoteDesk.Host</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <!-- Lets the project build on non-Windows machines (CI uses Windows anyway). -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\app.ico" LogicalName="RemoteDesk.Host.app.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- QR code for pairing -->
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+    <!-- Bonjour / mDNS advertising so the iPhone can find the PC -->
+    <PackageReference Include="Makaretu.Dns.Multicast" Version="0.27.0" />
+    <!-- Encrypts the host's private key at rest with the Windows user account -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+  </ItemGroup>
 
 </Project>

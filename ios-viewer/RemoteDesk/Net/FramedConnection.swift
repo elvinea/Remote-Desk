@@ -1,0 +1,178 @@
+import CryptoKit
+import Foundation
+import Network
+
+/// A TLS connection to a host that only trusts the certificate pinned at pairing.
+/// Messages are 4-byte big-endian length + UTF-8 JSON (see docs/protocol.md).
+/// All events are delivered on the main queue.
+final class FramedConnection {
+    enum Event {
+        case ready
+        case message([String: Any])
+        case closed(FailureReason?)
+    }
+
+    enum FailureReason {
+        case securityCheckFailed   // certificate didn't match the paired one
+        case unreachable           // refused, timed out, no route
+        case dropped               // connection lost after it was up
+        case badData
+    }
+
+    var onEvent: ((Event) -> Void)?
+
+    private let connection: NWConnection
+    private let queue: DispatchQueue
+    private var wasReady = false
+    private var finished = false
+    private static let maxMessageBytes = 64 * 1024
+
+    init(endpoint: NWEndpoint, pinnedFingerprint: String) {
+        let queue = DispatchQueue(label: "remotedesk.connection")
+        self.queue = queue
+
+        let tls = NWProtocolTLS.Options()
+        let sec = tls.securityProtocolOptions
+        sec_protocol_options_set_min_tls_protocol_version(sec, .TLSv12)
+
+        let expected = pinnedFingerprint.lowercased()
+        let pinResult = PinResult()
+        sec_protocol_options_set_verify_block(sec, { _, trust, complete in
+            let secTrust = sec_trust_copy_ref(trust).takeRetainedValue()
+            guard let chain = SecTrustCopyCertificateChain(secTrust) as? [SecCertificate],
+                  let leaf = chain.first else {
+                pinResult.failed = true
+                complete(false)
+                return
+            }
+            let der = SecCertificateCopyData(leaf) as Data
+            let actual = SHA256.hash(data: der).map { String(format: "%02x", $0) }.joined()
+            let ok = actual == expected
+            if !ok { pinResult.failed = true }
+            complete(ok)
+        }, queue)
+        self.pinResult = pinResult
+
+        let tcp = NWProtocolTCP.Options()
+        tcp.noDelay = true
+        tcp.connectionTimeout = 8
+
+        connection = NWConnection(to: endpoint, using: NWParameters(tls: tls, tcp: tcp))
+    }
+
+    private let pinResult: PinResult
+    private final class PinResult { var failed = false }
+
+    /// "ip:port" of the far end once connected (used to remember the host's address).
+    var remoteAddress: String? {
+        guard case let .hostPort(host, port)? = connection.currentPath?.remoteEndpoint else { return nil }
+        switch host {
+        case let .ipv4(addr):
+            return "\(addr):\(port.rawValue)"
+        case let .ipv6(addr):
+            // Link-local IPv6 isn't useful as a saved fallback; skip it.
+            return addr.isLinkLocal ? nil : "[\(addr)]:\(port.rawValue)"
+        default:
+            return nil
+        }
+    }
+
+    func start() {
+        connection.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            switch state {
+            case .ready:
+                self.wasReady = true
+                self.emit(.ready)
+                self.receiveHeader()
+            case .waiting:
+                // Can't reach it right now (refused / no route). Treat as a failure rather than waiting forever.
+                self.finish(self.failureReason())
+            case .failed:
+                self.finish(self.failureReason())
+            case .cancelled:
+                self.finish(nil)
+            default:
+                break
+            }
+        }
+        connection.start(queue: queue)
+    }
+
+    func send(_ message: [String: Any]) {
+        guard let body = try? JSONSerialization.data(withJSONObject: message) else { return }
+        var length = UInt32(body.count).bigEndian
+        var frame = Data(bytes: &length, count: 4)
+        frame.append(body)
+        connection.send(content: frame, completion: .contentProcessed { [weak self] error in
+            if error != nil { self?.finish(.dropped) }
+        })
+    }
+
+    func close() {
+        queue.async { [weak self] in
+            guard let self, !self.finished else { return }
+            self.finished = true
+            self.connection.cancel()
+            self.emit(.closed(nil))
+        }
+    }
+
+    // MARK: - Receiving
+
+    private func receiveHeader() {
+        connection.receive(minimumIncompleteLength: 4, maximumLength: 4) { [weak self] data, _, isComplete, error in
+            guard let self else { return }
+            guard error == nil, let data, data.count == 4 else {
+                self.finish(isComplete ? nil : .dropped)
+                return
+            }
+            let length = data.reduce(0) { ($0 << 8) | Int($1) }
+            guard length > 0, length <= Self.maxMessageBytes else {
+                self.finish(.badData)
+                return
+            }
+            self.receiveBody(length)
+        }
+    }
+
+    private func receiveBody(_ length: Int) {
+        connection.receive(minimumIncompleteLength: length, maximumLength: length) { [weak self] data, _, isComplete, error in
+            guard let self else { return }
+            guard error == nil, let data, data.count == length,
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                self.finish(error == nil && isComplete ? nil : .badData)
+                return
+            }
+            self.emit(.message(obj))
+            self.receiveHeader()
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func failureReason() -> FailureReason {
+        if pinResult.failed { return .securityCheckFailed }
+        return wasReady ? .dropped : .unreachable
+    }
+
+    private func finish(_ reason: FailureReason?) {
+        guard !finished else { return }
+        finished = true
+        connection.cancel()
+        emit(.closed(reason))
+    }
+
+    private func emit(_ event: Event) {
+        DispatchQueue.main.async { [weak self] in
+            self?.onEvent?(event)
+        }
+    }
+}
+
+private extension IPv6Address {
+    var isLinkLocal: Bool {
+        let b = rawValue
+        return b.count == 16 && b[0] == 0xfe && (b[1] & 0xc0) == 0x80
+    }
+}

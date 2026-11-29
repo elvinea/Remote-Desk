@@ -7,11 +7,11 @@ struct RemoteHost: Identifiable, Codable, Hashable {
         case android
     }
 
-    var id: String          // host ID from pairing (hash of its public key)
-    var name: String        // friendly name, e.g. "James-PC"
+    var id: String               // host ID from pairing (start of its certificate fingerprint)
+    var name: String             // friendly name, e.g. "JAMES-PC"
     var kind: Kind
-    var certFingerprint: String  // pinned at pairing
-    var lastAddress: String?     // last known "ip:port"
+    var certFingerprint: String  // pinned at pairing; every connection checks it
+    var lastAddress: String?     // last known "ip:port", used if Bonjour can't find it
 
     var symbolName: String {
         switch kind {
@@ -19,10 +19,13 @@ struct RemoteHost: Identifiable, Codable, Hashable {
         case .android: return "tv"
         }
     }
+
+    var kindLabel: String {
+        kind == .windows ? "Windows PC" : "Android box"
+    }
 }
 
-/// Stores paired hosts on the phone.
-@MainActor
+/// Stores paired hosts on the phone. The secret token for each host lives in the Keychain.
 final class HostStore: ObservableObject {
     @Published private(set) var hosts: [RemoteHost] = []
 
@@ -38,7 +41,16 @@ final class HostStore: ObservableObject {
         save()
     }
 
+    func updateAddress(hostId: String, address: String) {
+        guard let i = hosts.firstIndex(where: { $0.id == hostId }), hosts[i].lastAddress != address else { return }
+        hosts[i].lastAddress = address
+        save()
+    }
+
     func remove(at offsets: IndexSet) {
+        for i in offsets {
+            Keychain.deleteToken(for: hosts[i].id)
+        }
         hosts.remove(atOffsets: offsets)
         save()
     }

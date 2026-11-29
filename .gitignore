@@ -1,0 +1,20 @@
+# .NET
+windows-host/bin/
+windows-host/obj/
+out/
+
+# Xcode / XcodeGen (project is generated in CI)
+ios-viewer/RemoteDesk.xcodeproj/
+ios-viewer/build/
+ios-viewer/Payload/
+*.ipa
+
+# Android / Gradle
+android-host/.gradle/
+android-host/build/
+android-host/app/build/
+android-host/local.properties
+
+# OS
+.DS_Store
+Thumbs.db
