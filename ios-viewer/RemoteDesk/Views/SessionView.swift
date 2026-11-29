@@ -89,13 +89,15 @@ struct SessionView: View {
                 .allowsHitTesting(false)
             }
 
-            if let err = client.controllerError {
+            if let err = client.notice ?? client.controllerError {
                 VStack {
                     Spacer()
                     HStack(alignment: .top) {
-                        Image(systemName: "gamecontroller.fill").foregroundStyle(.orange)
+                        Image(systemName: client.notice != nil ? "info.circle.fill" : "gamecontroller.fill").foregroundStyle(.orange)
                         Text(err).font(.footnote).foregroundStyle(.white)
-                        Button { client.controllerError = nil } label: { Image(systemName: "xmark") }
+                        Button {
+                            if client.notice != nil { client.notice = nil } else { client.controllerError = nil }
+                        } label: { Image(systemName: "xmark") }
                     }
                     .padding(12)
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))

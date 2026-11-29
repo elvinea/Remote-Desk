@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_description">Lets your paired iPhone control this device through Remote Desk: taps, swipes, scrolling, Back/Home and typing. Only devices you paired with a QR code can connect.</string>
+</resources>

@@ -1,24 +1,62 @@
 package com.remotedesk.host
 
+import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.media.projection.MediaProjectionManager
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import java.net.Inet4Address
+import java.net.URLEncoder
 import java.io.File
 
 /**
- * Phase 1: settings screen skeleton. It also shows the box's details,
- * which decide how the Phase 7 host gets built (Android version, root, ADB).
+ * Settings screen on the box: start/stop hosting, pair a device (QR code),
+ * turn on control, manage paired devices.
  */
 class MainActivity : Activity() {
+    private val REQ_CAPTURE = 1
+    private val REQ_PERMS = 2
+
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var status: TextView
+    private lateinit var hostButton: Button
+    private lateinit var pairButton: Button
+    private lateinit var controlButton: Button
+    private lateinit var devicesButton: Button
+    private lateinit var qrImage: ImageView
+    private lateinit var qrText: TextView
+    private var pairing: PairingSession? = null
+
+    private val refresher = object : Runnable {
+        override fun run() {
+            refresh()
+            handler.postDelayed(this, 1000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         val pad = (24 * resources.displayMetrics.density).toInt()
+
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -26,35 +64,195 @@ class MainActivity : Activity() {
         }
 
         layout.addView(TextView(this).apply {
-            text = "Remote Desk Host 0.1.0"
+            text = "Remote Desk Host ${BuildConfigVersion.NAME}"
             textSize = 24f
         })
+        status = TextView(this).apply { textSize = 16f; setPadding(0, pad / 2, 0, pad / 2) }
+        layout.addView(status)
+
+        hostButton = button("Start hosting") { toggleHosting() }
+        pairButton = button("Pair new device") { showPairing() }
+        controlButton = button("Turn on control (Accessibility)") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        devicesButton = button("Paired devices") { showDevices() }
+        listOf(hostButton, pairButton, controlButton, devicesButton).forEach { layout.addView(it) }
+
+        qrImage = ImageView(this).apply { visibility = View.GONE }
+        qrText = TextView(this).apply { textSize = 18f; gravity = Gravity.CENTER; visibility = View.GONE }
+        layout.addView(qrImage, LinearLayout.LayoutParams(600, 600).apply { topMargin = pad })
+        layout.addView(qrText)
 
         layout.addView(TextView(this).apply {
-            text = "\nHosting arrives in Phase 7. Screenshot this screen and send it over:\n"
-            textSize = 16f
-        })
-
-        layout.addView(TextView(this).apply {
+            textSize = 13f
+            setPadding(0, pad, 0, 0)
             text = deviceReport()
-            textSize = 16f
         })
 
-        setContentView(layout)
+        setContentView(ScrollView(this).apply { addView(layout) })
+        hostButton.requestFocus()
     }
 
-    private fun deviceReport(): String {
-        val adbOn = Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
-        return buildString {
-            appendLine("Model: ${Build.MANUFACTURER} ${Build.MODEL}")
-            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-            appendLine("CPU: ${Build.SUPPORTED_ABIS.joinToString()}")
-            appendLine("Rooted: ${if (looksRooted()) "probably yes" else "no"}")
-            appendLine("USB/ADB debugging: ${if (adbOn) "on" else "off"}")
+    override fun onResume() {
+        super.onResume()
+        handler.post(refresher)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacks(refresher)
+    }
+
+    private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        setOnClickListener { onClick() }
+    }
+
+    private fun refresh() {
+        val service = HostService.instance
+        val hosting = service != null
+        val control = controlEnabled()
+        val connected = service?.server?.connectedNames.orEmpty()
+
+        status.text = buildString {
+            appendLine(if (hosting) "● Hosting on ${localAddress() ?: "this network"}" else "○ Not hosting")
+            appendLine(if (control) "● Control is on" else "○ Control is off (view only)")
+            if (connected.isNotEmpty()) appendLine("Connected: ${connected.joinToString()}")
+        }
+        hostButton.text = if (hosting) "Stop hosting" else "Start hosting"
+        pairButton.isEnabled = hosting
+        controlButton.text = if (control) "Control is on (Accessibility settings)" else "Turn on control (Accessibility)"
+
+        val p = pairing
+        if (p != null && qrImage.visibility == View.VISIBLE) {
+            if (p.used) {
+                qrText.text = "Paired. You can close this."
+                qrImage.visibility = View.GONE
+            } else if (!p.active) {
+                qrText.text = "Code expired. Tap Pair new device for a new one."
+                qrImage.visibility = View.GONE
+            } else {
+                val left = (p.expiresAt - System.currentTimeMillis()) / 1000
+                qrText.text = "Code ${p.code.take(3)} ${p.code.drop(3)} · expires in ${left / 60}:${"%02d".format(left % 60)}"
+            }
         }
     }
 
-    private fun looksRooted(): Boolean =
-        listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su", "/data/adb/magisk")
-            .any { File(it).exists() }
+    // MARK: hosting
+
+    private fun toggleHosting() {
+        if (HostService.instance != null) {
+            startService(Intent(this, HostService::class.java).setAction(HostService.ACTION_STOP))
+            return
+        }
+        val needed = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= 33) needed += Manifest.permission.POST_NOTIFICATIONS
+        val missing = needed.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) {
+            requestPermissions(missing.toTypedArray(), REQ_PERMS)
+        } else {
+            askForCapture()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_PERMS) askForCapture() // carry on even if sound was refused
+    }
+
+    private fun askForCapture() {
+        val mpm = getSystemService(MediaProjectionManager::class.java)
+        @Suppress("DEPRECATION")
+        startActivityForResult(mpm.createScreenCaptureIntent(), REQ_CAPTURE)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_CAPTURE && resultCode == RESULT_OK && data != null) {
+            startForegroundService(Intent(this, HostService::class.java)
+                .setAction(HostService.ACTION_START)
+                .putExtra(HostService.EXTRA_CODE, resultCode)
+                .putExtra(HostService.EXTRA_DATA, data))
+        }
+    }
+
+    // MARK: pairing
+
+    private fun showPairing() {
+        val server = HostService.instance?.server ?: return
+        val addr = localAddress() ?: run {
+            qrText.text = "Couldn't find this box's network address."
+            qrText.visibility = View.VISIBLE
+            return
+        }
+        pairing?.cancel()
+        val p = PairingSession()
+        pairing = p
+        server.pairing = p
+
+        val url = "remotedesk://pair?v=$PROTOCOL_VERSION&id=${HostIdentity.hostId}" +
+            "&name=${URLEncoder.encode(HostIdentity.hostName(this), "UTF-8").replace("+", "%20")}" +
+            "&kind=android&fp=${HostIdentity.fingerprint}&code=${p.code}&addr=$addr:$PORT"
+
+        qrImage.setImageBitmap(qr(url, 600))
+        qrImage.visibility = View.VISIBLE
+        qrText.visibility = View.VISIBLE
+        refresh()
+    }
+
+    private fun qr(text: String, size: Int): Bitmap {
+        val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size)
+        val pixels = IntArray(size * size) { i -> if (matrix.get(i % size, i / size)) Color.BLACK else Color.WHITE }
+        return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun showDevices() {
+        val store = HostService.instance?.devices ?: DeviceStore(this)
+        val list = store.all()
+        if (list.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Paired devices").setMessage("None yet.").setPositiveButton("OK", null).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Tap a device to remove it")
+            .setItems(list.map { it.name }.toTypedArray()) { _, which ->
+                val d = list[which]
+                AlertDialog.Builder(this)
+                    .setMessage("Remove ${d.name}? It will need to pair again.")
+                    .setPositiveButton("Remove") { _, _ ->
+                        HostService.instance?.server?.disconnect(d.id)
+                        store.remove(d.id)
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    // MARK: helpers
+
+    private fun controlEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        val me = ComponentName(this, InputService::class.java).flattenToString()
+        return enabled.split(':').any { it.equals(me, ignoreCase = true) }
+    }
+
+    private fun localAddress(): String? {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val props = cm.getLinkProperties(cm.activeNetwork) ?: return null
+        return props.linkAddresses.map { it.address }
+            .firstOrNull { it is Inet4Address && !it.isLoopbackAddress }?.hostAddress
+    }
+
+    private fun deviceReport(): String {
+        val rooted = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su", "/data/adb/magisk").any { File(it).exists() }
+        val adb = Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
+        return "Device: ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · " +
+            "${Build.SUPPORTED_ABIS.firstOrNull()} · rooted: ${if (rooted) "probably" else "no"} · ADB: ${if (adb) "on" else "off"}"
+    }
 }

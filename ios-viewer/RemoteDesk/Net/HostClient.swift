@@ -38,6 +38,8 @@ final class HostClient: ObservableObject {
     private let gamepad = GamepadBridge()
     @Published private(set) var controllerName: String?
     @Published var controllerError: String?
+    /// General message from the host (e.g. "turn on control on the box").
+    @Published var notice: String?
 
     /// Shows the host's screen; SessionView puts its layer on screen.
     let renderer = VideoRenderer()
@@ -380,6 +382,7 @@ final class HostClient: ObservableObject {
         gamepad.stop()
         controllerName = nil
         controllerError = nil
+        notice = nil
     }
 
     private func handle(_ msg: [String: Any]) {
@@ -404,6 +407,8 @@ final class HostClient: ObservableObject {
             if let current = msg["screen"] as? Int { currentScreen = current }
         case "controllerError":
             controllerError = msg["reason"] as? String
+        case "notice":
+            notice = msg["reason"] as? String
         case "audioError":
             break // sound is optional; the picture carries on
         case "videoError":
