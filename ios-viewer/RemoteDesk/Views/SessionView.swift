@@ -105,6 +105,26 @@ struct SessionView: View {
 
             Spacer()
 
+            if client.screens.count > 1 {
+                Button {
+                    client.nextScreen()
+                } label: {
+                    Label("Screen \(client.currentScreen + 1) of \(client.screens.count)",
+                          systemImage: "rectangle.on.rectangle")
+                        .font(.subheadline.bold())
+                }
+                .buttonStyle(.bordered)
+            }
+
+            Button {
+                client.muted.toggle()
+            } label: {
+                Image(systemName: client.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.title3)
+                    .frame(width: 32)
+            }
+            .accessibilityLabel(client.muted ? "Unmute" : "Mute")
+
             Image(systemName: "lock.fill")
                 .foregroundStyle(.green)
                 .accessibilityLabel("Encrypted")

@@ -33,7 +33,7 @@ struct SettingsView: View {
 
                 Section("About") {
                     LabeledContent("Version", value: version)
-                    LabeledContent("Build phase", value: "2b – screen")
+                    LabeledContent("Build phase", value: "3 – sound")
                 }
             }
             .navigationTitle("Settings")

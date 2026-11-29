@@ -28,8 +28,10 @@ Read this first when picking the project back up.
 
 - [x] Phase 1: repo scaffold, three skeleton apps, three CI workflows — all builds green, iPhone app installed, Windows tray app runs
 - [x] Icons for all three apps (`tools/make_icons.py` regenerates them)
-- [ ] Phase 2a (code written, needs testing): QR pairing, pinned-TLS connection, Bonjour discovery, paired-devices window, Face ID lock, latency display
-- [ ] Phase 2b: Windows screen streaming to iPhone (capture, H.264, decode)
+- [x] Phase 2a: QR pairing, pinned-TLS connection, Bonjour discovery, paired-devices window, Face ID lock — tested working
+- [x] Phase 2b: screen streaming via bundled ffmpeg (GPU encode, ddagrab) → AVSampleBufferDisplayLayer — tested working
+- [ ] Phase 3 (needs testing): PC sound (WASAPI loopback → PCM), mute button, multi-monitor switch, fix for stuck "Starting screen…"
+- [ ] Phase 4: input (touch as mouse, keyboard)
 - Android testing deferred by James until Windows → iPhone works
 
 ## Phase 2a test checklist

@@ -17,6 +17,24 @@ final class HostClient: ObservableObject {
     @Published private(set) var fps: Int = 0
     @Published private(set) var encoder: String?
     @Published private(set) var videoError: String?
+    @Published private(set) var screens: [ScreenInfo] = []
+    @Published private(set) var currentScreen = 0
+    @Published var muted = UserDefaults.standard.bool(forKey: "muted") {
+        didSet {
+            UserDefaults.standard.set(muted, forKey: "muted")
+            applyAudio()
+        }
+    }
+
+    struct ScreenInfo: Equatable {
+        let index: Int
+        let name: String
+        let width: Int
+        let height: Int
+        let primary: Bool
+    }
+
+    private let audio = AudioPlayer()
 
     /// Shows the host's screen; SessionView puts its layer on screen.
     let renderer = VideoRenderer()
@@ -47,7 +65,28 @@ final class HostClient: ObservableObject {
             "maxHeight": 1080,
             "fps": 60,
             "bitrateKbps": 15000,
+            "screen": currentScreen,
         ])
+        applyAudio()
+    }
+
+    /// Steps to the next monitor on the host.
+    func nextScreen() {
+        guard screens.count > 1 else { return }
+        currentScreen = (currentScreen + 1) % screens.count
+        startVideo()
+    }
+
+    /// Starts or stops the host's sound to match the mute setting.
+    private func applyAudio() {
+        guard case .connected = state else { return }
+        if muted {
+            connection?.send(["type": "stopAudio"])
+            audio.stop()
+        } else {
+            audio.start()
+            connection?.send(["type": "startAudio"])
+        }
     }
 
     private func requestKeyframe() {
@@ -66,6 +105,10 @@ final class HostClient: ObservableObject {
         }
         self.store = store
         disconnect()
+        if currentHostId != host.id {
+            currentScreen = 0
+            screens = []
+        }
         currentHostId = host.id
         state = .connecting(host.name)
 
@@ -197,6 +240,9 @@ final class HostClient: ObservableObject {
                 self.framesThisSecond += 1
                 self.renderer.enqueue(au, isKey: isKey)
 
+            case let .audio(pcm):
+                self.audio.enqueue(pcm16: pcm)
+
             case let .message(msg):
                 if !gotReply {
                     gotReply = true
@@ -254,6 +300,7 @@ final class HostClient: ObservableObject {
         encoder = nil
         videoSize = nil
         renderer.reset()
+        audio.stop()
     }
 
     private func handle(_ msg: [String: Any]) {
@@ -265,6 +312,19 @@ final class HostClient: ObservableObject {
         case "videoStarted":
             encoder = msg["encoder"] as? String
             videoError = nil
+            if let list = msg["screens"] as? [[String: Any]] {
+                screens = list.compactMap { d in
+                    guard let i = d["index"] as? Int else { return nil }
+                    return ScreenInfo(index: i,
+                                      name: (d["name"] as? String) ?? "Screen \(i + 1)",
+                                      width: (d["width"] as? Int) ?? 0,
+                                      height: (d["height"] as? Int) ?? 0,
+                                      primary: (d["primary"] as? Bool) ?? false)
+                }
+            }
+            if let current = msg["screen"] as? Int { currentScreen = current }
+        case "audioError":
+            break // sound is optional; the picture carries on
         case "videoError":
             videoError = (msg["reason"] as? String) ?? "Screen capture failed on the host."
         default:

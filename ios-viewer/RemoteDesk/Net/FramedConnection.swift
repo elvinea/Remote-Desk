@@ -4,13 +4,14 @@ import Network
 
 /// A TLS connection to a host that only trusts the certificate pinned at pairing.
 /// Frames are 4-byte big-endian length, 1-byte kind, payload (see docs/protocol.md).
-/// Kind 0 = JSON control message, kind 1 = video frame.
+/// Kind 0 = JSON control message, kind 1 = video frame, kind 2 = audio.
 /// All events are delivered on the main queue.
 final class FramedConnection {
     enum Event {
         case ready
         case message([String: Any])
         case video(Data, isKey: Bool)
+        case audio(Data)
         case closed(FailureReason?)
     }
 
@@ -162,6 +163,9 @@ final class FramedConnection {
                 // [flags][H.264 access unit]
                 let isKey = (data.first ?? 0) & 1 == 1
                 self.emit(.video(data.dropFirst(), isKey: isKey))
+            case 2:
+                // [format][PCM]; format 1 = s16le stereo 48 kHz
+                if data.first == 1 { self.emit(.audio(data.dropFirst())) }
             default:
                 break // unknown kinds from newer hosts are ignored
             }

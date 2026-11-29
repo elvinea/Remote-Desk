@@ -25,6 +25,7 @@ Frames: 4-byte big-endian length (of everything after it), 1-byte kind, payload.
 | --- | --- | --- |
 | 0 | UTF-8 JSON with a `type` field (max 64 KB from the phone) | both |
 | 1 | 1 flags byte (bit 0 = keyframe) + one H.264 access unit, Annex B, starting with an AUD | host → phone |
+| 2 | 1 format byte (1 = 16-bit little-endian stereo PCM, 48 kHz) + about 10 ms of sound | host → phone |
 
 ## Pairing
 
@@ -56,10 +57,12 @@ Hardening on the host:
 | `ping` | phone → host | `t` (ms, phone clock) |
 | `pong` | host → phone | `t` echoed back, for round-trip time |
 | `bye` | phone → host | — |
-| `startVideo` | phone → host | `maxHeight`, `fps`, `bitrateKbps`. (Re)starts the stream; always begins with a keyframe |
+| `startVideo` | phone → host | `maxHeight`, `fps`, `bitrateKbps`, `screen` (0-based monitor). (Re)starts the stream; always begins with a keyframe |
 | `stopVideo` | phone → host | — |
-| `videoStarted` | host → phone | `encoder` (h264_nvenc / h264_qsv / h264_amf / libx264), `capture` (ddagrab / gdigrab) |
+| `videoStarted` | host → phone | `encoder` (h264_nvenc / h264_qsv / h264_amf / libx264), `capture` (ddagrab / gdigrab), `screen`, `screens` [{index, name, width, height, primary}] |
 | `videoError` | host → phone | `reason` |
+| `startAudio` / `stopAudio` | phone → host | — (mute button) |
+| `audioError` | host → phone | `reason` |
 
 ## Video (Phase 2b)
 
@@ -68,11 +71,16 @@ Hardening on the host:
 - The phone decodes with `AVSampleBufferDisplayLayer` and shows each frame immediately. If decoding fails, or the app returns from the background, it sends `startVideo` again to get a fresh keyframe.
 - One device streams at a time; a new `startVideo` from another device stops the first.
 
+## Sound (Phase 3)
+
+- Host captures the default output device with WASAPI loopback (NAudio), converts to 48 kHz stereo 16-bit PCM (about 1.5 Mbit/s — fine on home Wi-Fi).
+- Phone keeps a 30–150 ms cushion and drops audio if it builds up, so sound stays in sync with the picture. Plays with the silent switch on.
+
 ## Coming next
 
 | Channel | Carries |
 | --- | --- |
-| Audio (Phase 3) | Opus frames, 20 ms, 48 kHz stereo |
+| Audio over the internet (Phase 8) | switch PCM to Opus to save bandwidth |
 | Input (Phase 4) | keys, mouse, touch, controller (binary, below) |
 
 | Byte 0 (type) | Payload |
