@@ -3,12 +3,14 @@ import Foundation
 import Network
 
 /// A TLS connection to a host that only trusts the certificate pinned at pairing.
-/// Messages are 4-byte big-endian length + UTF-8 JSON (see docs/protocol.md).
+/// Frames are 4-byte big-endian length, 1-byte kind, payload (see docs/protocol.md).
+/// Kind 0 = JSON control message, kind 1 = video frame.
 /// All events are delivered on the main queue.
 final class FramedConnection {
     enum Event {
         case ready
         case message([String: Any])
+        case video(Data, isKey: Bool)
         case closed(FailureReason?)
     }
 
@@ -25,7 +27,7 @@ final class FramedConnection {
     private let queue: DispatchQueue
     private var wasReady = false
     private var finished = false
-    private static let maxMessageBytes = 64 * 1024
+    private static let maxFrameBytes = 16 * 1024 * 1024
 
     init(endpoint: NWEndpoint, pinnedFingerprint: String) {
         let queue = DispatchQueue(label: "remotedesk.connection")
@@ -101,8 +103,9 @@ final class FramedConnection {
 
     func send(_ message: [String: Any]) {
         guard let body = try? JSONSerialization.data(withJSONObject: message) else { return }
-        var length = UInt32(body.count).bigEndian
+        var length = UInt32(body.count + 1).bigEndian
         var frame = Data(bytes: &length, count: 4)
+        frame.append(0) // kind: JSON
         frame.append(body)
         connection.send(content: frame, completion: .contentProcessed { [weak self] error in
             if error != nil { self?.finish(.dropped) }
@@ -121,30 +124,47 @@ final class FramedConnection {
     // MARK: - Receiving
 
     private func receiveHeader() {
-        connection.receive(minimumIncompleteLength: 4, maximumLength: 4) { [weak self] data, _, isComplete, error in
+        connection.receive(minimumIncompleteLength: 5, maximumLength: 5) { [weak self] data, _, isComplete, error in
             guard let self else { return }
-            guard error == nil, let data, data.count == 4 else {
+            guard error == nil, let data, data.count == 5 else {
                 self.finish(isComplete ? nil : .dropped)
                 return
             }
-            let length = data.reduce(0) { ($0 << 8) | Int($1) }
-            guard length > 0, length <= Self.maxMessageBytes else {
+            let bytes = [UInt8](data)
+            let length = bytes[0..<4].reduce(0) { ($0 << 8) | Int($1) }
+            guard length >= 1, length <= Self.maxFrameBytes else {
                 self.finish(.badData)
                 return
             }
-            self.receiveBody(length)
+            self.receiveBody(kind: bytes[4], length: length - 1)
         }
     }
 
-    private func receiveBody(_ length: Int) {
+    private func receiveBody(kind: UInt8, length: Int) {
+        guard length > 0 else {
+            receiveHeader()
+            return
+        }
         connection.receive(minimumIncompleteLength: length, maximumLength: length) { [weak self] data, _, isComplete, error in
             guard let self else { return }
-            guard error == nil, let data, data.count == length,
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                self.finish(error == nil && isComplete ? nil : .badData)
+            guard error == nil, let data, data.count == length else {
+                self.finish(error == nil && isComplete ? nil : .dropped)
                 return
             }
-            self.emit(.message(obj))
+            switch kind {
+            case 0:
+                guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    self.finish(.badData)
+                    return
+                }
+                self.emit(.message(obj))
+            case 1:
+                // [flags][H.264 access unit]
+                let isKey = (data.first ?? 0) & 1 == 1
+                self.emit(.video(data.dropFirst(), isKey: isKey))
+            default:
+                break // unknown kinds from newer hosts are ignored
+            }
             self.receiveHeader()
         }
     }

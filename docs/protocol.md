@@ -1,6 +1,6 @@
-# Protocol v1
+# Protocol v2
 
-Shared by every host and viewer. Phase 2a implements discovery, pairing and the control channel. Video/audio channels arrive in Phase 2b.
+Shared by every host and viewer. v2 (Phase 2b) adds frame kinds and video.
 
 ## Discovery
 
@@ -19,7 +19,12 @@ The iPhone looks for the paired host's `id` for 2.5 s, then falls back to the la
 
 TLS 1.2+ over TCP. The host presents a self-signed certificate (RSA 2048, created on first run, stored DPAPI-encrypted in `%AppData%\RemoteDesk`). The iPhone accepts **only** the certificate whose SHA-256 fingerprint it pinned at pairing; anything else fails the connection.
 
-Messages: 4-byte big-endian length, then UTF-8 JSON with a `type` field. Max 64 KB.
+Frames: 4-byte big-endian length (of everything after it), 1-byte kind, payload.
+
+| Kind | Payload | Direction |
+| --- | --- | --- |
+| 0 | UTF-8 JSON with a `type` field (max 64 KB from the phone) | both |
+| 1 | 1 flags byte (bit 0 = keyframe) + one H.264 access unit, Annex B, starting with an AUD | host → phone |
 
 ## Pairing
 
@@ -51,14 +56,24 @@ Hardening on the host:
 | `ping` | phone → host | `t` (ms, phone clock) |
 | `pong` | host → phone | `t` echoed back, for round-trip time |
 | `bye` | phone → host | — |
+| `startVideo` | phone → host | `maxHeight`, `fps`, `bitrateKbps`. (Re)starts the stream; always begins with a keyframe |
+| `stopVideo` | phone → host | — |
+| `videoStarted` | host → phone | `encoder` (h264_nvenc / h264_qsv / h264_amf / libx264), `capture` (ddagrab / gdigrab) |
+| `videoError` | host → phone | `reason` |
 
-## Coming in Phase 2b
+## Video (Phase 2b)
 
-| Channel | Carries | Delivery |
-| --- | --- | --- |
-| Video | H.264 access units (Annex B), timestamp, keyframe flag | fast, loss-tolerant; viewer requests a keyframe after loss |
-| Audio | Opus frames, 20 ms, 48 kHz stereo | fast, loss-tolerant |
-| Input | keys, mouse, touch, controller (binary, below) | reliable, ordered |
+- Host captures with the bundled `ffmpeg.exe` (Desktop Duplication via `ddagrab`, GDI fallback) and encodes H.264 with the GPU when available, else x264. No B-frames, keyframe every 2 s, SPS/PPS repeated on every keyframe.
+- Video travels on the same TLS connection as control messages. The host keeps at most 4 frames queued per device; if the network falls behind it drops frames until the next keyframe rather than adding lag.
+- The phone decodes with `AVSampleBufferDisplayLayer` and shows each frame immediately. If decoding fails, or the app returns from the background, it sends `startVideo` again to get a fresh keyframe.
+- One device streams at a time; a new `startVideo` from another device stops the first.
+
+## Coming next
+
+| Channel | Carries |
+| --- | --- |
+| Audio (Phase 3) | Opus frames, 20 ms, 48 kHz stereo |
+| Input (Phase 4) | keys, mouse, touch, controller (binary, below) |
 
 | Byte 0 (type) | Payload |
 | --- | --- |

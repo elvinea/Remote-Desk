@@ -13,12 +13,49 @@ final class HostClient: ObservableObject {
 
     @Published private(set) var state: State = .idle
     @Published private(set) var latencyMs: Int?
+    @Published private(set) var videoSize: CGSize?
+    @Published private(set) var fps: Int = 0
+    @Published private(set) var encoder: String?
+    @Published private(set) var videoError: String?
+
+    /// Shows the host's screen; SessionView puts its layer on screen.
+    let renderer = VideoRenderer()
+    private var framesThisSecond = 0
+    private var fpsTimer: Timer?
+    private var lastKeyframeRequest = Date.distantPast
 
     private var connection: FramedConnection?
     private var pingTimer: Timer?
     private var currentHostId: String?
     private weak var store: HostStore?
     private let started = Date()
+
+    init() {
+        renderer.onSizeChange = { [weak self] size in self?.videoSize = size }
+        renderer.onNeedKeyframe = { [weak self] in self?.requestKeyframe() }
+    }
+
+    // MARK: - Video
+
+    /// Asks the host to (re)start the stream; a restart always begins with a keyframe.
+    func startVideo() {
+        guard case .connected = state else { return }
+        renderer.reset()
+        videoError = nil
+        connection?.send([
+            "type": "startVideo",
+            "maxHeight": 1080,
+            "fps": 60,
+            "bitrateKbps": 15000,
+        ])
+    }
+
+    private func requestKeyframe() {
+        // At most once a second.
+        guard Date().timeIntervalSince(lastKeyframeRequest) > 1 else { return }
+        lastKeyframeRequest = Date()
+        startVideo()
+    }
 
     // MARK: - Connect to a paired host
 
@@ -41,7 +78,7 @@ final class HostClient: ObservableObject {
 
             let hello: [String: Any] = [
                 "type": "hello",
-                "v": 1,
+                "v": 2,
                 "deviceId": DeviceIdentity.id,
                 "token": token,
             ]
@@ -75,7 +112,7 @@ final class HostClient: ObservableObject {
         let token = DeviceIdentity.newToken()
         let request: [String: Any] = [
             "type": "pair",
-            "v": 1,
+            "v": 2,
             "code": payload.code,
             "deviceId": DeviceIdentity.id,
             "deviceName": UIDevice.current.name,
@@ -133,6 +170,7 @@ final class HostClient: ObservableObject {
             connection = nil
         }
         latencyMs = nil
+        clearVideoState()
         state = .idle
     }
 
@@ -154,6 +192,10 @@ final class HostClient: ObservableObject {
             switch event {
             case .ready:
                 conn.send(first)
+
+            case let .video(au, isKey):
+                self.framesThisSecond += 1
+                self.renderer.enqueue(au, isKey: isKey)
 
             case let .message(msg):
                 if !gotReply {
@@ -196,6 +238,22 @@ final class HostClient: ObservableObject {
         pingTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             self?.sendPing()
         }
+        fpsTimer?.invalidate()
+        fpsTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.fps = self.framesThisSecond
+            self.framesThisSecond = 0
+        }
+    }
+
+    private func clearVideoState() {
+        fpsTimer?.invalidate()
+        fpsTimer = nil
+        fps = 0
+        framesThisSecond = 0
+        encoder = nil
+        videoSize = nil
+        renderer.reset()
     }
 
     private func handle(_ msg: [String: Any]) {
@@ -204,8 +262,13 @@ final class HostClient: ObservableObject {
             if let t = msg["t"] as? Double {
                 latencyMs = max(0, Int(nowMs() - t))
             }
+        case "videoStarted":
+            encoder = msg["encoder"] as? String
+            videoError = nil
+        case "videoError":
+            videoError = (msg["reason"] as? String) ?? "Screen capture failed on the host."
         default:
-            break // Phase 2b+: video/session messages
+            break
         }
     }
 
@@ -223,6 +286,7 @@ final class HostClient: ObservableObject {
         connection?.close()
         connection = nil
         latencyMs = nil
+        clearVideoState()
         state = .failed(message)
     }
 
