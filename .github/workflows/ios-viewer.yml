@@ -1,0 +1,49 @@
+name: iOS viewer
+
+on:
+  push:
+    paths:
+      - "ios-viewer/**"
+      - ".github/workflows/ios-viewer.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios-viewer
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        working-directory: ios-viewer
+        run: |
+          xcodebuild \
+            -project RemoteDesk.xcodeproj \
+            -scheme RemoteDesk \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package .ipa (Sideloadly signs it)
+        working-directory: ios-viewer
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/RemoteDesk.app Payload/
+          zip -qry RemoteDesk.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RemoteDesk-unsigned-ipa
+          path: ios-viewer/RemoteDesk.ipa
+          if-no-files-found: error
