@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Text;
 using RemoteDesk.Host.Core;
+using RemoteDesk.Host.Video;
 
 namespace RemoteDesk.Host.Input;
 

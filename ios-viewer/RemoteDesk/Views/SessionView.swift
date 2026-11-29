@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Connected-to-host screen: the host's live screen, fullscreen.
-/// Tap anywhere to show or hide the info bar.
+/// Touches control the PC; the small button in the corner shows or hides the info bar.
 struct SessionView: View {
     let host: RemoteHost
 
@@ -10,6 +10,10 @@ struct SessionView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     @State private var showHUD = true
+    @State private var keyboardVisible = false
+    @AppStorage("mouseMode") private var mouseModeRaw = MouseMode.trackpad.rawValue
+
+    private var mouseMode: MouseMode { MouseMode(rawValue: mouseModeRaw) ?? .trackpad }
 
     private var isConnected: Bool {
         if case .connected = client.state { return true }
@@ -50,10 +54,9 @@ struct SessionView: View {
 
             VideoLayerView(renderer: client.renderer)
                 .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    withAnimation(.easeInOut(duration: 0.2)) { showHUD.toggle() }
-                }
+
+            InputSurface(client: client, mode: mouseMode, videoSize: client.videoSize, keyboardVisible: $keyboardVisible)
+                .ignoresSafeArea()
 
             if let error = client.videoError {
                 VStack(spacing: 12) {
@@ -81,6 +84,22 @@ struct SessionView: View {
                     Spacer()
                 }
                 .transition(.move(edge: .top).combined(with: .opacity))
+            } else {
+                VStack {
+                    HStack {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) { showHUD = true }
+                        } label: {
+                            Image(systemName: "chevron.down.circle.fill")
+                                .font(.title2)
+                                .foregroundStyle(.white.opacity(0.6))
+                                .padding(8)
+                        }
+                        .accessibilityLabel("Show controls")
+                        Spacer()
+                    }
+                    Spacer()
+                }
             }
         }
     }
@@ -97,8 +116,10 @@ struct SessionView: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(host.name).font(.headline)
+                Text(host.name).font(.headline).lineLimit(1)
                 Text(statsLine)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
@@ -109,12 +130,39 @@ struct SessionView: View {
                 Button {
                     client.nextScreen()
                 } label: {
-                    Label("Screen \(client.currentScreen + 1) of \(client.screens.count)",
-                          systemImage: "rectangle.on.rectangle")
+                    Label("\(client.currentScreen + 1)/\(client.screens.count)", systemImage: "rectangle.on.rectangle")
                         .font(.subheadline.bold())
+                        .accessibilityLabel("Screen \(client.currentScreen + 1) of \(client.screens.count). Tap for next screen.")
                 }
                 .buttonStyle(.bordered)
             }
+
+            Button {
+                mouseModeRaw = (mouseMode == .trackpad ? MouseMode.touch : .trackpad).rawValue
+            } label: {
+                Image(systemName: mouseMode == .trackpad ? "cursorarrow.rays" : "hand.tap.fill")
+                    .font(.title3)
+                    .frame(width: 32)
+            }
+            .accessibilityLabel(mouseMode == .trackpad ? "Trackpad mode (tap to switch to touch)" : "Touch mode (tap to switch to trackpad)")
+
+            Button {
+                keyboardVisible.toggle()
+            } label: {
+                Image(systemName: keyboardVisible ? "keyboard.chevron.compact.down" : "keyboard")
+                    .font(.title3)
+                    .frame(width: 32)
+            }
+            .accessibilityLabel(keyboardVisible ? "Hide keyboard" : "Show keyboard")
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { showHUD = false }
+            } label: {
+                Image(systemName: "chevron.up")
+                    .font(.title3)
+                    .frame(width: 28)
+            }
+            .accessibilityLabel("Hide controls")
 
             Button {
                 client.muted.toggle()
@@ -125,9 +173,6 @@ struct SessionView: View {
             }
             .accessibilityLabel(client.muted ? "Unmute" : "Mute")
 
-            Image(systemName: "lock.fill")
-                .foregroundStyle(.green)
-                .accessibilityLabel("Encrypted")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)

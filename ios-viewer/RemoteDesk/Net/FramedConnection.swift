@@ -113,6 +113,17 @@ final class FramedConnection {
         })
     }
 
+    /// Sends a binary frame of the given kind (e.g. 3 = input).
+    func sendFrame(kind: UInt8, payload: Data) {
+        var length = UInt32(payload.count + 1).bigEndian
+        var frame = Data(bytes: &length, count: 4)
+        frame.append(kind)
+        frame.append(payload)
+        connection.send(content: frame, completion: .contentProcessed { [weak self] error in
+            if error != nil { self?.finish(.dropped) }
+        })
+    }
+
     func close() {
         queue.async { [weak self] in
             guard let self, !self.finished else { return }

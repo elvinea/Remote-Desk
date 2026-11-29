@@ -1,4 +1,4 @@
-# Protocol v2
+# Protocol v2 (with input)
 
 Shared by every host and viewer. v2 (Phase 2b) adds frame kinds and video.
 
@@ -26,6 +26,7 @@ Frames: 4-byte big-endian length (of everything after it), 1-byte kind, payload.
 | 0 | UTF-8 JSON with a `type` field (max 64 KB from the phone) | both |
 | 1 | 1 flags byte (bit 0 = keyframe) + one H.264 access unit, Annex B, starting with an AUD | host → phone |
 | 2 | 1 format byte (1 = 16-bit little-endian stereo PCM, 48 kHz) + about 10 ms of sound | host → phone |
+| 3 | input message (table below) | phone → host |
 
 ## Pairing
 
@@ -81,15 +82,19 @@ Hardening on the host:
 | Channel | Carries |
 | --- | --- |
 | Audio over the internet (Phase 8) | switch PCM to Opus to save bandwidth |
-| Input (Phase 4) | keys, mouse, touch, controller (binary, below) |
+| Controller (Phase 6) | input type `0x07`: u16 buttons, i16 lx, ly, rx, ry, u8 lt, rt |
 
-| Byte 0 (type) | Payload |
-| --- | --- |
-| `0x01` key | u16 virtual-key, u8 down(1)/up(0), u8 modifiers |
-| `0x02` mouse move | i16 dx, i16 dy (relative) or u16 x, u16 y (absolute, 0–65535) + u8 flag |
-| `0x03` mouse button | u8 button, u8 down/up |
-| `0x04` scroll | i16 dx, i16 dy |
-| `0x05` controller | u16 buttons, i16 lx, ly, rx, ry, u8 lt, rt |
-| `0x06` text | UTF-8 string (typed text from the iPhone keyboard) |
+## Input (Phase 4) — frame kind 3, little-endian
+
+| Byte 0 | Payload | Host action |
+| --- | --- | --- |
+| `0x01` key | u16 virtual-key, u8 down(1)/up(0) | SendInput with the hardware scan code (games see it) |
+| `0x02` mouse move | i16 dx, i16 dy | relative move (trackpad mode) |
+| `0x03` mouse position | u16 x, u16 y (0–65535 across the streamed screen) | absolute move (touch mode) |
+| `0x04` button | u8 button (0 left, 1 right, 2 middle), u8 down/up | |
+| `0x05` scroll | i16 dx, i16 dy (120 = one notch, +dy = up) | wheel / horizontal wheel |
+| `0x06` text | UTF-8 | typed as Unicode characters (on-screen keyboard) |
+
+The host releases any keys or buttons still held when a device disconnects. Windows blocks input into windows running as administrator unless the host also runs as administrator.
 
 Key codes use Windows virtual-key codes as the common language; the Android host maps them to Android key codes.

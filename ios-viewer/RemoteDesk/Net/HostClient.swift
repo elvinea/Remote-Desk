@@ -70,6 +70,76 @@ final class HostClient: ObservableObject {
         applyAudio()
     }
 
+    // MARK: - Input (frame kind 3, little-endian)
+
+    func sendKey(_ vk: UInt16, down: Bool) {
+        var b: [UInt8] = [0x01]
+        b += le16(vk)
+        b.append(down ? 1 : 0)
+        sendInput(b)
+    }
+
+    /// Press and release.
+    func tapKey(_ vk: UInt16) {
+        sendKey(vk, down: true)
+        sendKey(vk, down: false)
+    }
+
+    func sendMouseMove(dx: Int, dy: Int) {
+        guard dx != 0 || dy != 0 else { return }
+        var b: [UInt8] = [0x02]
+        b += le16(UInt16(bitPattern: Int16(clamping: dx)))
+        b += le16(UInt16(bitPattern: Int16(clamping: dy)))
+        sendInput(b)
+    }
+
+    /// x, y: 0…1 across the streamed screen.
+    func sendMouseAbsolute(x: CGFloat, y: CGFloat) {
+        let nx = UInt16(max(0, min(1, x)) * 65535)
+        let ny = UInt16(max(0, min(1, y)) * 65535)
+        var b: [UInt8] = [0x03]
+        b += le16(nx)
+        b += le16(ny)
+        sendInput(b)
+    }
+
+    enum MouseButton: UInt8 { case left = 0, right = 1, middle = 2 }
+
+    func sendButton(_ button: MouseButton, down: Bool) {
+        let b: [UInt8] = [0x04, button.rawValue, down ? 1 : 0]
+        sendInput(b)
+    }
+
+    func click(_ button: MouseButton = .left) {
+        sendButton(button, down: true)
+        sendButton(button, down: false)
+    }
+
+    /// 120 = one wheel notch. Positive dy scrolls up.
+    func sendScroll(dx: Int, dy: Int) {
+        guard dx != 0 || dy != 0 else { return }
+        var b: [UInt8] = [0x05]
+        b += le16(UInt16(bitPattern: Int16(clamping: dx)))
+        b += le16(UInt16(bitPattern: Int16(clamping: dy)))
+        sendInput(b)
+    }
+
+    func sendText(_ text: String) {
+        guard !text.isEmpty else { return }
+        var b: [UInt8] = [0x06]
+        b += Array(text.utf8)
+        sendInput(b)
+    }
+
+    private func sendInput(_ bytes: [UInt8]) {
+        guard case .connected = state else { return }
+        connection?.sendFrame(kind: 3, payload: Data(bytes))
+    }
+
+    private func le16(_ v: UInt16) -> [UInt8] {
+        [UInt8(v & 0xFF), UInt8(v >> 8)]
+    }
+
     /// Steps to the next monitor on the host.
     func nextScreen() {
         guard screens.count > 1 else { return }

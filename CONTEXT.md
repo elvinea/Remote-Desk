@@ -30,8 +30,9 @@ Read this first when picking the project back up.
 - [x] Icons for all three apps (`tools/make_icons.py` regenerates them)
 - [x] Phase 2a: QR pairing, pinned-TLS connection, Bonjour discovery, paired-devices window, Face ID lock — tested working
 - [x] Phase 2b: screen streaming via bundled ffmpeg (GPU encode, ddagrab) → AVSampleBufferDisplayLayer — tested working
-- [ ] Phase 3 (needs testing): PC sound (WASAPI loopback → PCM), mute button, multi-monitor switch, fix for stuck "Starting screen…"
-- [ ] Phase 4: input (touch as mouse, keyboard)
+- [x] Phase 3: PC sound (WASAPI loopback → PCM), mute button, multi-monitor switch, fix for stuck "Starting screen…"
+- [ ] Phase 4 (needs testing): trackpad/touch mouse, on-screen keyboard + accessory keys, Bluetooth keyboard (HID → VK, UK layout assumed for punctuation)
+- [ ] Phase 5: overlay keyboard templates
 - Android testing deferred by James until Windows → iPhone works
 
 ## Phase 2a test checklist
