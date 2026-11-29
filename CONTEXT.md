@@ -31,8 +31,9 @@ Read this first when picking the project back up.
 - [x] Phase 2a: QR pairing, pinned-TLS connection, Bonjour discovery, paired-devices window, Face ID lock — tested working
 - [x] Phase 2b: screen streaming via bundled ffmpeg (GPU encode, ddagrab) → AVSampleBufferDisplayLayer — tested working
 - [x] Phase 3: PC sound (WASAPI loopback → PCM), mute button, multi-monitor switch, fix for stuck "Starting screen…"
-- [ ] Phase 4 (needs testing): trackpad/touch mouse, on-screen keyboard + accessory keys, Bluetooth keyboard (HID → VK, UK layout assumed for punctuation)
-- [ ] Phase 5: overlay keyboard templates
+- [x] Phase 4: trackpad/touch mouse, on-screen keyboard + accessory keys, Bluetooth keyboard (HID → VK, UK layout assumed for punctuation)
+- [ ] Phase 5 (needs testing): overlay templates — editor (drag/resize, keys/sequence/mouse/d-pad, tap/hold/toggle, colour), JSON files in Documents/Templates (Files app), import/share, starter WoW/Media/Desktop, per-host default
+- [ ] Phase 6: controllers
 - Android testing deferred by James until Windows → iPhone works
 
 ## Phase 2a test checklist

@@ -7,6 +7,8 @@ struct SessionView: View {
 
     @EnvironmentObject private var store: HostStore
     @EnvironmentObject private var client: HostClient
+    @EnvironmentObject private var templates: TemplateStore
+    @State private var overlayId: UUID?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     @State private var showHUD = true
@@ -32,7 +34,10 @@ struct SessionView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(isConnected ? .hidden : .visible, for: .navigationBar, .tabBar)
         .statusBarHidden(isConnected)
-        .onAppear { client.connect(to: host, store: store) }
+        .onAppear {
+            overlayId = templates.defaultTemplateId(forHost: host.id)
+            client.connect(to: host, store: store)
+        }
         .onDisappear { client.disconnect() }
         .onChange(of: client.state) { state in
             if case .connected = state {
@@ -57,6 +62,12 @@ struct SessionView: View {
 
             InputSurface(client: client, mode: mouseMode, videoSize: client.videoSize, keyboardVisible: $keyboardVisible)
                 .ignoresSafeArea()
+
+            if let template = templates.template(id: overlayId) {
+                OverlayLayer(template: template, client: client)
+                    .ignoresSafeArea()
+                    .id(template)
+            }
 
             if let error = client.videoError {
                 VStack(spacing: 12) {
@@ -146,6 +157,26 @@ struct SessionView: View {
             }
             .accessibilityLabel(mouseMode == .trackpad ? "Trackpad mode (tap to switch to touch)" : "Touch mode (tap to switch to trackpad)")
 
+            Menu {
+                Button {
+                    selectOverlay(nil)
+                } label: {
+                    if overlayId == nil { Label("No overlay", systemImage: "checkmark") } else { Text("No overlay") }
+                }
+                ForEach(templates.templates) { t in
+                    Button {
+                        selectOverlay(t.id)
+                    } label: {
+                        if overlayId == t.id { Label(t.name, systemImage: "checkmark") } else { Text(t.name) }
+                    }
+                }
+            } label: {
+                Image(systemName: overlayId == nil ? "square.grid.3x3" : "square.grid.3x3.fill")
+                    .font(.title3)
+                    .frame(width: 32)
+            }
+            .accessibilityLabel("Overlay keyboard")
+
             Button {
                 keyboardVisible.toggle()
             } label: {
@@ -199,6 +230,12 @@ struct SessionView: View {
         case "libx264": return "CPU"
         default: return e
         }
+    }
+
+    /// Switch overlay; remembered as this host's default.
+    private func selectOverlay(_ id: UUID?) {
+        overlayId = id
+        templates.setDefault(id, forHost: host.id)
     }
 
     private func hideHUDSoon() {

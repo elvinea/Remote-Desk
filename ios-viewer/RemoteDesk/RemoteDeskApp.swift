@@ -5,6 +5,7 @@ struct RemoteDeskApp: App {
     @StateObject private var hostStore = HostStore()
     @StateObject private var client = HostClient()
     @StateObject private var lock = AppLock()
+    @StateObject private var templates = TemplateStore()
 
     var body: some Scene {
         WindowGroup {
@@ -12,6 +13,7 @@ struct RemoteDeskApp: App {
                 .environmentObject(hostStore)
                 .environmentObject(client)
                 .environmentObject(lock)
+                .environmentObject(templates)
         }
     }
 }
