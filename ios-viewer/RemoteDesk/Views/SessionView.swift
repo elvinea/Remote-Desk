@@ -89,6 +89,21 @@ struct SessionView: View {
                 .allowsHitTesting(false)
             }
 
+            if let err = client.controllerError {
+                VStack {
+                    Spacer()
+                    HStack(alignment: .top) {
+                        Image(systemName: "gamecontroller.fill").foregroundStyle(.orange)
+                        Text(err).font(.footnote).foregroundStyle(.white)
+                        Button { client.controllerError = nil } label: { Image(systemName: "xmark") }
+                    }
+                    .padding(12)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .environment(\.colorScheme, .dark)
+                    .padding()
+                }
+            }
+
             if showHUD {
                 VStack {
                     hud
@@ -219,6 +234,7 @@ struct SessionView: View {
         parts.append("\(client.fps) fps")
         if let ms = client.latencyMs { parts.append("\(ms) ms") }
         if let enc = client.encoder { parts.append(Self.friendlyEncoder(enc)) }
+        if client.controllerName != nil { parts.append("🎮") }
         return parts.joined(separator: " · ")
     }
 

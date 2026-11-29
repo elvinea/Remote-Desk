@@ -35,6 +35,9 @@ final class HostClient: ObservableObject {
     }
 
     private let audio = AudioPlayer()
+    private let gamepad = GamepadBridge()
+    @Published private(set) var controllerName: String?
+    @Published var controllerError: String?
 
     /// Shows the host's screen; SessionView puts its layer on screen.
     let renderer = VideoRenderer()
@@ -51,6 +54,8 @@ final class HostClient: ObservableObject {
     init() {
         renderer.onSizeChange = { [weak self] size in self?.videoSize = size }
         renderer.onNeedKeyframe = { [weak self] in self?.requestKeyframe() }
+        gamepad.send = { [weak self] bytes in self?.sendInput(bytes) }
+        gamepad.onChange = { [weak self] name in self?.controllerName = name }
     }
 
     // MARK: - Video
@@ -354,6 +359,7 @@ final class HostClient: ObservableObject {
         pingTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             self?.sendPing()
         }
+        gamepad.start()
         fpsTimer?.invalidate()
         fpsTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let self else { return }
@@ -371,6 +377,9 @@ final class HostClient: ObservableObject {
         videoSize = nil
         renderer.reset()
         audio.stop()
+        gamepad.stop()
+        controllerName = nil
+        controllerError = nil
     }
 
     private func handle(_ msg: [String: Any]) {
@@ -393,6 +402,8 @@ final class HostClient: ObservableObject {
                 }
             }
             if let current = msg["screen"] as? Int { currentScreen = current }
+        case "controllerError":
+            controllerError = msg["reason"] as? String
         case "audioError":
             break // sound is optional; the picture carries on
         case "videoError":
