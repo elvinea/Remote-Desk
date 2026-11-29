@@ -33,7 +33,10 @@ Read this first when picking the project back up.
 - [x] Phase 3: PC sound (WASAPI loopback → PCM), mute button, multi-monitor switch, fix for stuck "Starting screen…"
 - [x] Phase 4: trackpad/touch mouse, on-screen keyboard + accessory keys, Bluetooth keyboard (HID → VK, UK layout assumed for punctuation)
 - [ ] Phase 5 (needs testing): overlay templates — editor (drag/resize, keys/sequence/mouse/d-pad, tap/hold/toggle, colour), JSON files in Documents/Templates (Files app), import/share, starter WoW/Media/Desktop, per-host default
-- [ ] Phase 6: controllers
+- [ ] Phase 6 (built, needs testing): iPhone GameController → input 0x07 → ViGEmBus Xbox 360 pad on PC (driver install needed)
+- [ ] Phase 7 (built, needs testing): Android host app — MediaProjection + MediaCodec + AudioPlaybackCapture + Accessibility input; no root/ADB
+- [ ] Phase 8: away from home (port forward + DuckDNS + hardening)
+- [ ] Phase 9: polish
 - Android testing deferred by James until Windows → iPhone works
 
 ## Phase 2a test checklist

@@ -64,6 +64,8 @@ Hardening on the host:
 | `videoError` | host → phone | `reason` |
 | `startAudio` / `stopAudio` | phone → host | — (mute button) |
 | `audioError` | host → phone | `reason` |
+| `controllerError` | host → phone | `reason` (e.g. ViGEmBus driver missing) |
+| `notice` | host → phone | `reason` — general message shown as a banner (e.g. "turn on control on the box") |
 
 ## Video (Phase 2b)
 
@@ -82,7 +84,6 @@ Hardening on the host:
 | Channel | Carries |
 | --- | --- |
 | Audio over the internet (Phase 8) | switch PCM to Opus to save bandwidth |
-| Controller (Phase 6) | input type `0x07`: u16 buttons, i16 lx, ly, rx, ry, u8 lt, rt |
 
 ## Input (Phase 4) — frame kind 3, little-endian
 
@@ -94,7 +95,21 @@ Hardening on the host:
 | `0x04` button | u8 button (0 left, 1 right, 2 middle), u8 down/up | |
 | `0x05` scroll | i16 dx, i16 dy (120 = one notch, +dy = up) | wheel / horizontal wheel |
 | `0x06` text | UTF-8 | typed as Unicode characters (on-screen keyboard) |
+| `0x07` controller | u8 index, u16 buttons (XInput bits), i16 lx, ly, rx, ry, u8 lt, rt | virtual Xbox 360 pad via ViGEmBus (Windows only) |
 
 The host releases any keys or buttons still held when a device disconnects. Windows blocks input into windows running as administrator unless the host also runs as administrator.
 
 Key codes use Windows virtual-key codes as the common language; the Android host maps them to Android key codes.
+
+## Android host (Phase 7)
+
+Same protocol, `hostKind: "android"`. Built as a normal app (Android 10+, no root, no PC needed):
+
+| Part | How |
+| --- | --- |
+| Identity / TLS | EC key + self-signed cert in the Android Keystore; `SSLServerSocket` on 47800 |
+| Discovery | `NsdManager`, same `_remotedesk._tcp` TXT records |
+| Video | `MediaProjection` → virtual display → `MediaCodec` H.264 (low latency, SPS/PPS on keyframes) |
+| Sound | `AudioPlaybackCapture` (apps that opt out, e.g. some streaming apps, stay silent) |
+| Input | Accessibility service: on-screen cursor, tap, long press (right click), swipe (drag/scroll), Back/Home/Recents, text into focused fields, media/volume keys. Arbitrary key presses and controllers aren't possible without root |
+| Permission prompts | Screen capture: once per "Start hosting" on the box. Control: turn on "Remote Desk control" in Accessibility settings once |

@@ -38,6 +38,15 @@ Free Apple ID: the app expires after 7 days — turn on Sideloadly's auto-refres
 
 Unzip and run `RemoteDesk.Host.exe`. It sits in the system tray (bottom right). Right-click it for the menu.
 
+## Controllers (optional, Windows)
+
+Install the free **ViGEmBus** driver once: https://github.com/nefarius/ViGEmBus/releases (run the `.exe`, restart if asked). A controller paired with the iPhone then appears on the PC as an Xbox controller.
+
 ## Installing on Android
 
-Copy the `.apk` to the box and open it (allow installs from unknown sources when asked), or from the PC: `adb install app-debug.apk`.
+1. Copy the `.apk` to the box and open it (allow installs from unknown sources when asked), or from the PC: `adb install app-debug.apk`.
+2. Open **Remote Desk Host** → **Start hosting** → allow sound recording and screen capture.
+3. **Turn on control** → Accessibility → Remote Desk control → On (once).
+4. **Pair new device** → scan the QR code with the iPhone.
+
+Screen capture needs approving on the box each time hosting is started (Android rule); after that it keeps running in the background until stopped.
