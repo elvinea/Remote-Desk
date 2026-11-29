@@ -12,8 +12,19 @@ android {
         // Android 10+: needed to capture app sound and for the encoder options used.
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.7.0"
+        versionCode = 3
+        versionName = "0.7.1"
+    }
+
+    // A fixed signing key (committed on purpose: it's a debug key, not a secret) so each new
+    // build installs over the old one and keeps the box's identity and paired devices.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("remotedesk-debug.keystore")
+            storePassword = "android"
+            keyAlias = "remotedesk"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {

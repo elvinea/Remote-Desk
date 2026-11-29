@@ -233,51 +233,56 @@ class MainActivity : Activity() {
     // MARK: control
 
     /**
-     * Some boxes (e.g. Formuler) hide the standard Accessibility screen.
-     * Try the usual places in turn, then explain the manual / ADB way.
+     * Some boxes (e.g. Formuler) hide the standard Accessibility screen and show
+     * "No application can handle this action" instead of failing properly.
+     * So show the steps first, with buttons that only try screens that really exist.
      */
     private fun openAccessibilitySettings() {
-        val attempts = listOf(
-            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
-            Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.accessibility.AccessibilityActivity"),
-            Intent().setClassName("com.android.settings", "com.android.settings.Settings\$AccessibilitySettingsActivity"),
-            Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.MainSettings"),
-            Intent(Settings.ACTION_SETTINGS),
-        )
-        for (intent in attempts) {
-            try {
-                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                if (intent.action == Settings.ACTION_SETTINGS || intent.component?.className?.endsWith("MainSettings") == true) {
-                    showControlHelp(openedGeneralSettings = true)
-                }
-                return
-            } catch (_: Exception) {
-                // try the next one
-            }
-        }
-        showControlHelp(openedGeneralSettings = false)
-    }
-
-    private fun showControlHelp(openedGeneralSettings: Boolean) {
         val me = ComponentName(this, InputService::class.java).flattenToString()
         val msg = buildString {
-            if (openedGeneralSettings) {
-                appendLine("This box doesn't have a direct link to Accessibility, so its main Settings has been opened.")
-                appendLine()
-                appendLine("Look for Accessibility (often under Device Preferences or System), then turn on \"Remote Desk control\".")
-            } else {
-                appendLine("This box doesn't let apps open its Accessibility settings.")
-                appendLine()
-                appendLine("Try its Settings app: Accessibility (often under Device Preferences or System) → Remote Desk control → On.")
-            }
+            appendLine("1. Open this box's Settings.")
+            appendLine("2. Find Accessibility (often under Device Preferences, System or Advanced).")
+            appendLine("3. Turn on \"Remote Desk control\" and accept the warning.")
             appendLine()
-            appendLine("If there's no Accessibility menu at all, it can be turned on once from a PC with ADB:")
+            appendLine("If there's no Accessibility menu, turn it on once from a PC with ADB:")
             appendLine("adb shell settings put secure enabled_accessibility_services $me")
             appendLine("adb shell settings put secure accessibility_enabled 1")
         }
         AlertDialog.Builder(this)
             .setTitle("Turn on control")
             .setMessage(msg)
+            .setPositiveButton("Open Accessibility") { _, _ -> tryOpen(accessibilityIntents()) }
+            .setNeutralButton("Open Settings") { _, _ -> tryOpen(settingsIntents()) }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun accessibilityIntents() = listOf(
+        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+        Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.accessibility.AccessibilityActivity"),
+        Intent().setClassName("com.android.settings", "com.android.settings.Settings\$AccessibilitySettingsActivity"),
+    )
+
+    private fun settingsIntents() = listOf(
+        Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.MainSettings"),
+        Intent(Settings.ACTION_SETTINGS),
+        Intent().setClassName("com.android.settings", "com.android.settings.Settings"),
+    )
+
+    /** Opens the first intent that resolves to a real screen (not the system's "can't handle" stub). */
+    private fun tryOpen(intents: List<Intent>) {
+        for (intent in intents) {
+            val target = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo ?: continue
+            if (target.packageName == "android" || !target.exported) continue
+            try {
+                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (_: Exception) {
+                // try the next one
+            }
+        }
+        AlertDialog.Builder(this)
+            .setMessage("This box won't let apps open that screen. Open its Settings from the home screen instead, or use the ADB commands.")
             .setPositiveButton("OK", null)
             .show()
     }
