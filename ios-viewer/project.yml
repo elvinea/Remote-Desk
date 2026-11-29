@@ -1,0 +1,46 @@
+name: RemoteDesk
+options:
+  bundleIdPrefix: com.remotedesk
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  RemoteDesk:
+    type: application
+    platform: iOS
+    sources:
+      - path: RemoteDesk
+    info:
+      path: RemoteDesk/Info.plist
+      properties:
+        CFBundleDisplayName: Remote Desk
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSLocalNetworkUsageDescription: Remote Desk finds and connects to your PC and Android box on your network.
+        NSBonjourServices:
+          - _remotedesk._tcp
+        NSCameraUsageDescription: Remote Desk scans the pairing QR code shown on your PC or Android box.
+        NSFaceIDUsageDescription: Remote Desk uses Face ID to lock access to your devices.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.remotedesk.viewer
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: ""
+        DEVELOPMENT_TEAM: ""
+schemes:
+  RemoteDesk:
+    build:
+      targets:
+        RemoteDesk: all

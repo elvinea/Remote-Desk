@@ -1,0 +1,43 @@
+# Remote Desk
+
+Stream a Windows PC or an Android box to an iPhone — screen, sound and input (keyboard, mouse, controller, custom overlay keyboards).
+
+| Folder | What it is | Built by |
+| --- | --- | --- |
+| `windows-host/` | Windows tray app (C# / .NET 8) — the host | `.github/workflows/windows-host.yml` |
+| `android-host/` | Android host (Kotlin) — settings app now, scrcpy-style server later | `.github/workflows/android-host.yml` |
+| `ios-viewer/` | iPhone viewer (Swift / SwiftUI) | `.github/workflows/ios-viewer.yml` |
+| `docs/` | Protocol and design notes | — |
+
+The full build plan lives in the "Remote Desktop App – Build Plan" doc. `CONTEXT.md` holds current status for picking up work between sessions.
+
+## Getting the builds
+
+Every push builds all three apps on GitHub's machines (no Mac needed).
+
+1. Open the repo on GitHub → **Actions**.
+2. Click the latest green run of the app you want.
+3. Download the artifact at the bottom of the run page:
+   - `RemoteDesk-unsigned-ipa` → the iPhone app
+   - `RemoteDesk-Host-win-x64` → the Windows host `.exe`
+   - `RemoteDesk-Android-debug-apk` → the Android `.apk`
+
+You can also start a build by hand: Actions → pick the workflow → **Run workflow**.
+
+## Installing on the iPhone (Sideloadly)
+
+1. Unzip the artifact to get `RemoteDesk.ipa`.
+2. Plug the iPhone into the PC, open Sideloadly, drag the `.ipa` in.
+3. Enter your Apple ID and press **Start**.
+4. On the iPhone: Settings → General → VPN & Device Management → trust your Apple ID.
+5. First time only: Settings → Privacy & Security → **Developer Mode** → on (the phone restarts).
+
+Free Apple ID: the app expires after 7 days — turn on Sideloadly's auto-refresh. Paid account: 1 year.
+
+## Installing on Windows
+
+Unzip and run `RemoteDesk.Host.exe`. It sits in the system tray (bottom right). Right-click it for the menu.
+
+## Installing on Android
+
+Copy the `.apk` to the box and open it (allow installs from unknown sources when asked), or from the PC: `adb install app-debug.apk`.
