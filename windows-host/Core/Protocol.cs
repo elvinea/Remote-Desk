@@ -18,6 +18,7 @@ internal static class Protocol
     public const byte KindJson = 0;
     public const byte KindVideo = 1;
     public const byte KindAudio = 2;
+    public const byte KindInput = 3;
 
     /// <summary>Largest frame accepted from the phone (it only sends small messages).</summary>
     private const int MaxIncomingBytes = 64 * 1024;
@@ -37,29 +38,34 @@ internal static class Protocol
         await stream.FlushAsync(ct);
     }
 
-    /// <summary>
-    /// Reads the next JSON message, skipping frames of other kinds.
-    /// Returns null when the other side closed the connection.
-    /// </summary>
+    /// <summary>Reads the next frame, or null when the other side closed the connection.</summary>
+    public static async Task<(byte Kind, byte[] Body)?> ReadFrameAsync(Stream stream, CancellationToken ct)
+    {
+        var header = new byte[5];
+        if (!await ReadExactAsync(stream, header, ct)) return null;
+
+        var length = BinaryPrimitives.ReadInt32BigEndian(header);
+        if (length < 1 || length > MaxIncomingBytes)
+            throw new InvalidDataException($"Bad frame length {length}");
+
+        var body = new byte[length - 1];
+        if (!await ReadExactAsync(stream, body, ct)) return null;
+        return (header[4], body);
+    }
+
+    /// <summary>Reads the next JSON message, skipping other kinds. Null when closed.</summary>
     public static async Task<JsonObject?> ReadAsync(Stream stream, CancellationToken ct)
     {
         while (true)
         {
-            var header = new byte[5];
-            if (!await ReadExactAsync(stream, header, ct)) return null;
-
-            var length = BinaryPrimitives.ReadInt32BigEndian(header);
-            if (length < 1 || length > MaxIncomingBytes)
-                throw new InvalidDataException($"Bad frame length {length}");
-
-            var body = new byte[length - 1];
-            if (!await ReadExactAsync(stream, body, ct)) return null;
-
-            if (header[4] != KindJson) continue; // input frames arrive in a later phase
-
-            return JsonNode.Parse(body) as JsonObject ?? throw new InvalidDataException("Message is not a JSON object");
+            var frame = await ReadFrameAsync(stream, ct);
+            if (frame is null) return null;
+            if (frame.Value.Kind == KindJson) return ParseJson(frame.Value.Body);
         }
     }
+
+    public static JsonObject ParseJson(byte[] body) =>
+        JsonNode.Parse(body) as JsonObject ?? throw new InvalidDataException("Message is not a JSON object");
 
     public static JsonObject Error(string reason) => new() { ["type"] = "error", ["reason"] = reason };
 

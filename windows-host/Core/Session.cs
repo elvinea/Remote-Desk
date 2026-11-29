@@ -2,6 +2,7 @@ using System.Net.Security;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using RemoteDesk.Host.Audio;
+using RemoteDesk.Host.Input;
 using RemoteDesk.Host.Video;
 
 namespace RemoteDesk.Host.Core;
@@ -18,6 +19,8 @@ internal sealed class Session : IDisposable
     private AudioStreamer? _audio;
     private Channel<byte[]>? _audioQueue;
     private static readonly byte[] AudioFormatPcm16Stereo48k = { 1 };
+    private readonly InputInjector _input = new();
+    private int _currentScreen;
 
     public Guid Id { get; } = Guid.NewGuid();
     public string DeviceId { get; }
@@ -33,16 +36,38 @@ internal sealed class Session : IDisposable
         DeviceName = deviceName;
         Cts = cts;
         _ssl = ssl;
+        _input.CurrentScreen = () => _currentScreen;
     }
 
     public async Task RunAsync()
     {
         var ct = Cts.Token;
+        try
+        {
+            await ReadLoopAsync(ct);
+        }
+        finally
+        {
+            _input.ReleaseAll(); // never leave keys or buttons stuck down
+        }
+    }
+
+    private async Task ReadLoopAsync(CancellationToken ct)
+    {
         while (!ct.IsCancellationRequested)
         {
-            var msg = await Protocol.ReadAsync(_ssl, ct);
-            if (msg is null) return;
+            var frame = await Protocol.ReadFrameAsync(_ssl, ct);
+            if (frame is null) return;
 
+            var (kind, body) = frame.Value;
+            if (kind == Protocol.KindInput)
+            {
+                _input.Handle(body);
+                continue;
+            }
+            if (kind != Protocol.KindJson) continue;
+
+            var msg = Protocol.ParseJson(body);
             switch ((string?)msg["type"])
             {
                 case "ping":
@@ -117,6 +142,7 @@ internal sealed class Session : IDisposable
         try
         {
             await streamer.StartAsync(settings);
+            _currentScreen = streamer.Screen;
             Log.Info($"Streaming to {DeviceName} with {streamer.Encoder} ({streamer.CaptureMethod})");
             await SendJsonAsync(new JsonObject
             {
