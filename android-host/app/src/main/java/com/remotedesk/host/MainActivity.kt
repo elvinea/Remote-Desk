@@ -9,7 +9,6 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.projection.MediaProjectionManager
-import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -24,7 +23,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
-import java.net.Inet4Address
 import java.net.URLEncoder
 import java.io.File
 
@@ -242,12 +240,7 @@ class MainActivity : Activity() {
         return enabled.split(':').any { it.equals(me, ignoreCase = true) }
     }
 
-    private fun localAddress(): String? {
-        val cm = getSystemService(ConnectivityManager::class.java)
-        val props = cm.getLinkProperties(cm.activeNetwork) ?: return null
-        return props.linkAddresses.map { it.address }
-            .firstOrNull { it is Inet4Address && !it.isLoopbackAddress }?.hostAddress
-    }
+    private fun localAddress(): String? = HomeNetwork.address(this)
 
     private fun deviceReport(): String {
         val rooted = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/su/bin/su", "/data/adb/magisk").any { File(it).exists() }

@@ -1,6 +1,10 @@
 package com.remotedesk.host
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import java.net.Inet4Address
 import android.os.Build
 import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
@@ -163,4 +167,40 @@ object Frames {
     }
 
     fun json(body: ByteArray): JSONObject = JSONObject(String(body, Charsets.UTF_8))
+}
+
+/**
+ * The home network (Wi-Fi or Ethernet), ignoring any VPN.
+ * With a VPN on, the "active" network is the VPN, which the iPhone can't reach.
+ */
+object HomeNetwork {
+    fun find(context: Context): Network? {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        @Suppress("DEPRECATION")
+        val candidates = cm.allNetworks.filter { n ->
+            val caps = cm.getNetworkCapabilities(n) ?: return@filter false
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+        }
+        // Prefer Ethernet, then Wi-Fi.
+        return candidates.sortedByDescending {
+            cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
+        }.firstOrNull()
+    }
+
+    /** IPv4 address on the home network, e.g. 192.168.1.40. */
+    fun address(context: Context): String? {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val network = find(context) ?: cm.activeNetwork ?: return null
+        return cm.getLinkProperties(network)?.linkAddresses?.map { it.address }
+            ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }?.hostAddress
+    }
+
+    /** Make this app's connections use the home network, even with a VPN on. */
+    fun bindProcess(context: Context) {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val network = find(context) ?: return
+        val ok = cm.bindProcessToNetwork(network)
+        Log.i(TAG, "Bound to home network: $ok")
+    }
 }
