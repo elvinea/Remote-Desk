@@ -70,9 +70,7 @@ class MainActivity : Activity() {
 
         hostButton = button("Start hosting") { toggleHosting() }
         pairButton = button("Pair new device") { showPairing() }
-        controlButton = button("Turn on control (Accessibility)") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        }
+        controlButton = button("Turn on control (Accessibility)") { openAccessibilitySettings() }
         devicesButton = button("Paired devices") { showDevices() }
         listOf(hostButton, pairButton, controlButton, devicesButton).forEach { layout.addView(it) }
 
@@ -229,6 +227,58 @@ class MainActivity : Activity() {
                     .show()
             }
             .setNegativeButton("Close", null)
+            .show()
+    }
+
+    // MARK: control
+
+    /**
+     * Some boxes (e.g. Formuler) hide the standard Accessibility screen.
+     * Try the usual places in turn, then explain the manual / ADB way.
+     */
+    private fun openAccessibilitySettings() {
+        val attempts = listOf(
+            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+            Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.accessibility.AccessibilityActivity"),
+            Intent().setClassName("com.android.settings", "com.android.settings.Settings\$AccessibilitySettingsActivity"),
+            Intent().setClassName("com.android.tv.settings", "com.android.tv.settings.MainSettings"),
+            Intent(Settings.ACTION_SETTINGS),
+        )
+        for (intent in attempts) {
+            try {
+                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                if (intent.action == Settings.ACTION_SETTINGS || intent.component?.className?.endsWith("MainSettings") == true) {
+                    showControlHelp(openedGeneralSettings = true)
+                }
+                return
+            } catch (_: Exception) {
+                // try the next one
+            }
+        }
+        showControlHelp(openedGeneralSettings = false)
+    }
+
+    private fun showControlHelp(openedGeneralSettings: Boolean) {
+        val me = ComponentName(this, InputService::class.java).flattenToString()
+        val msg = buildString {
+            if (openedGeneralSettings) {
+                appendLine("This box doesn't have a direct link to Accessibility, so its main Settings has been opened.")
+                appendLine()
+                appendLine("Look for Accessibility (often under Device Preferences or System), then turn on \"Remote Desk control\".")
+            } else {
+                appendLine("This box doesn't let apps open its Accessibility settings.")
+                appendLine()
+                appendLine("Try its Settings app: Accessibility (often under Device Preferences or System) → Remote Desk control → On.")
+            }
+            appendLine()
+            appendLine("If there's no Accessibility menu at all, it can be turned on once from a PC with ADB:")
+            appendLine("adb shell settings put secure enabled_accessibility_services $me")
+            appendLine("adb shell settings put secure accessibility_enabled 1")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Turn on control")
+            .setMessage(msg)
+            .setPositiveButton("OK", null)
             .show()
     }
 
