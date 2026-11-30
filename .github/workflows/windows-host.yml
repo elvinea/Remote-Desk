@@ -39,6 +39,7 @@ jobs:
         run: |
           gh release download ffmpeg-pinned -p ffmpeg.exe -D out --repo $env:GITHUB_REPOSITORY 2>$null
           if (Test-Path out/ffmpeg.exe) { "found=true" >> $env:GITHUB_OUTPUT } else { "found=false" >> $env:GITHUB_OUTPUT }
+          exit 0   # a missing release just means "first run"; don't fail the build
 
       # First time only: take ffmpeg.exe from the 29 Nov build that ran, and save it as the pinned release.
       - name: Fetch ffmpeg from the known-good build
