@@ -7,6 +7,7 @@ Stream a Windows PC or an Android box to an iPhone — screen, sound and input (
 | `windows-host/` | Windows tray app (C# / .NET 8) — the host | `.github/workflows/windows-host.yml` |
 | `android-host/` | Android host (Kotlin) — settings app now, scrcpy-style server later | `.github/workflows/android-host.yml` |
 | `ios-viewer/` | iPhone viewer (Swift / SwiftUI) | `.github/workflows/ios-viewer.yml` |
+| `windows-viewer/` | PC viewer (C# / .NET 8) — connects to the Windows or Android hosts | `.github/workflows/windows-viewer.yml` |
 | `docs/` | Protocol and design notes | — |
 
 The full build plan lives in the "Remote Desktop App – Build Plan" doc. `CONTEXT.md` holds current status for picking up work between sessions.
@@ -21,6 +22,7 @@ Every push builds all three apps on GitHub's machines (no Mac needed).
    - `RemoteDesk-unsigned-ipa` → the iPhone app
    - `RemoteDesk-Host-win-x64` → the Windows host `.exe`
    - `RemoteDesk-Android-debug-apk` → the Android `.apk`
+   - `RemoteDesk-Viewer-win-x64` → the PC viewer `.exe`
 
 You can also start a build by hand: Actions → pick the workflow → **Run workflow**.
 
@@ -37,6 +39,10 @@ Free Apple ID: the app expires after 7 days — turn on Sideloadly's auto-refres
 ## Installing on Windows
 
 Unzip and run `RemoteDesk.Host.exe`. It sits in the system tray (bottom right). Right-click it for the menu.
+
+## PC viewer
+
+Unzip `RemoteDesk-Viewer-win-x64` and run `RemoteDesk.Viewer.exe` (keep `ffmpeg.exe` next to it). Hosts on the same network appear in the list. To pair: on the host choose **Pair new device**, select the host in the viewer, click **Pair** and type the 6-digit code. After that, double-click to connect. F11 = fullscreen; the **Keys** menu sends Windows key, Alt+Tab etc. Data lives in `%AppData%\RemoteDeskViewer`.
 
 ## Controllers (optional, Windows)
 

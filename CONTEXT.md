@@ -38,6 +38,7 @@ Read this first when picking the project back up.
 - Android box = Formuler Z10 Pro, Android 10, not rooted. Formuler hides Accessibility settings and the OK button was greyed out → added on-box ADB setup (dadb → 127.0.0.1:5555) that enables the accessibility service and sends real key presses (`input keyevent`). Needs USB/network debugging on.
 - Android builds now signed with committed `android-host/remotedesk-debug.keystore` so updates keep identity/pairing.
 - Surfshark on the box: Remote Desk Host must be in Bypasser (VPN blocks LAN inbound); app also binds to the home network.
+- [ ] PC viewer (built, needs testing): separate `windows-viewer/` app — Bonjour list, pair by 6-digit code (cert pinned by id prefix, then full fingerprint), ffmpeg decode → GDI draw, NAudio sound, mouse abs/buttons/wheel, keys incl. L/R modifiers, multi-screen, fullscreen. Will be blocked by Smart App Control on James's main PC until signing is sorted.
 - [ ] Phase 8: away from home (port forward + DuckDNS + hardening)
 - [ ] Phase 9: polish
 - Android testing deferred by James until Windows → iPhone works
