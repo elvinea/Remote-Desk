@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>RemoteDesk.Viewer</AssemblyName>
+    <RootNamespace>RemoteDesk.Viewer</RootNamespace>
+    <Version>0.1.0</Version>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationIcon>..\windows-host\Assets\app.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\windows-host\Assets\app.ico" LogicalName="RemoteDesk.Viewer.app.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Finds hosts on the network (Bonjour / mDNS) -->
+    <PackageReference Include="Makaretu.Dns.Multicast" Version="0.27.0" />
+    <!-- Plays the host's sound -->
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <!-- Encrypts saved host secrets with your Windows account -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+  </ItemGroup>
+
+</Project>

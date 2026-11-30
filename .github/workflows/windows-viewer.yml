@@ -1,0 +1,44 @@
+name: Windows viewer
+
+on:
+  push:
+    paths:
+      - "windows-viewer/**"
+      - ".github/workflows/windows-viewer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish single-file exe
+        run: >
+          dotnet publish windows-viewer/RemoteDesk.Viewer.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -o out
+
+      # Same pinned ffmpeg.exe as the host (used here to decode the video).
+      - name: Get pinned ffmpeg
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download ffmpeg-pinned -p ffmpeg.exe -D out --repo $env:GITHUB_REPOSITORY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RemoteDesk-Viewer-win-x64
+          path: |
+            out/RemoteDesk.Viewer.exe
+            out/ffmpeg.exe
+          if-no-files-found: error
