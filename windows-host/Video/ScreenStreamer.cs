@@ -14,6 +14,42 @@ internal sealed record StreamSettings(int MaxHeight, int Fps, int BitrateKbps, i
         Math.Clamp(Screen, 0, Math.Max(0, ScreenList.All.Count - 1)));
 }
 
+/// <summary>Which capture method to use (tray menu → Capture method). Saved in settings.json.</summary>
+internal static class CaptureSettings
+{
+    public static readonly (string Id, string Label)[] Methods =
+    {
+        ("auto", "Automatic (recommended)"),
+        ("gfxcapture", "Windows Graphics Capture (best for games)"),
+        ("ddagrab", "Desktop Duplication"),
+        ("gdigrab", "GDI (slow, most compatible)"),
+    };
+
+    private static string File => Path.Combine(AppPaths.DataDir, "capture.txt");
+
+    public static string Current
+    {
+        get
+        {
+            try { return System.IO.File.Exists(File) ? System.IO.File.ReadAllText(File).Trim() : "auto"; }
+            catch { return "auto"; }
+        }
+        set
+        {
+            try { System.IO.File.WriteAllText(File, value); } catch { }
+        }
+    }
+
+    /// <summary>Methods to try, in order.</summary>
+    public static string[] Order() => Current switch
+    {
+        "gfxcapture" => new[] { "gfxcapture", "ddagrab", "gdigrab" },
+        "ddagrab" => new[] { "ddagrab", "gdigrab" },
+        "gdigrab" => new[] { "gdigrab" },
+        _ => new[] { "gfxcapture", "ddagrab", "gdigrab" },
+    };
+}
+
 internal sealed record ScreenInfo(int Index, string Name, Rectangle Bounds, bool Primary);
 
 /// <summary>The PC's monitors, in Windows display order (DISPLAY1, DISPLAY2, …).</summary>
@@ -78,8 +114,8 @@ internal sealed class ScreenStreamer : IDisposable
         Screen = settings.Screen;
         Encoder = await PickEncoderAsync();
 
-        // Desktop Duplication (fast, GPU) first; GDI capture as a fallback for older systems.
-        foreach (var method in new[] { "ddagrab", "gdigrab" })
+        // Windows Graphics Capture handles games best; Desktop Duplication and GDI are fallbacks.
+        foreach (var method in CaptureSettings.Order())
         {
             CaptureMethod = method;
             var args = BuildArgs(method, Encoder, settings);
@@ -105,7 +141,14 @@ internal sealed class ScreenStreamer : IDisposable
         var scale = $"scale=w=-2:h=min(ih\\,{s.MaxHeight}):flags=fast_bilinear,format=nv12";
         var a = new List<string> { "-hide_banner", "-loglevel", "warning", "-nostdin" };
 
-        if (method == "ddagrab")
+        if (method == "gfxcapture")
+        {
+            // Windows Graphics Capture (what OBS uses): keeps working with fullscreen games.
+            // It only sends frames when the screen changes, so fps= keeps a steady rate for the encoder.
+            a.AddRange(new[] { "-filter_complex",
+                $"gfxcapture=monitor_idx={s.Screen}:capture_cursor=1:max_framerate={s.Fps},hwdownload,format=bgra,fps={s.Fps},{scale}" });
+        }
+        else if (method == "ddagrab")
         {
             a.AddRange(new[] { "-filter_complex", $"ddagrab=output_idx={s.Screen}:framerate={s.Fps}:draw_mouse=1,hwdownload,format=bgra,{scale}" });
         }

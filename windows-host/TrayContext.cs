@@ -52,6 +52,19 @@ internal sealed class TrayContext : ApplicationContext
         };
         _startWithWindows.CheckedChanged += (_, _) => SetStartWithWindows(_startWithWindows.Checked);
 
+        var capture = new ToolStripMenuItem("Capture method");
+        foreach (var (id, label) in RemoteDesk.Host.Video.CaptureSettings.Methods)
+        {
+            var item = new ToolStripMenuItem(label) { Checked = RemoteDesk.Host.Video.CaptureSettings.Current == id, Tag = id };
+            item.Click += (_, _) =>
+            {
+                RemoteDesk.Host.Video.CaptureSettings.Current = id;
+                foreach (ToolStripMenuItem other in capture.DropDownItems) other.Checked = (string)other.Tag! == id;
+                _tray.ShowBalloonTip(3000, "Remote Desk", "Capture method changed. It takes effect when the iPhone next starts the screen (or tap the screen button).", ToolTipIcon.Info);
+            };
+            capture.DropDownItems.Add(item);
+        }
+
         var openLog = new ToolStripMenuItem("Open log folder");
         openLog.Click += (_, _) => System.Diagnostics.Process.Start("explorer.exe", AppPaths.DataDir);
 
@@ -68,6 +81,7 @@ internal sealed class TrayContext : ApplicationContext
             _disconnect,
             new ToolStripSeparator(),
             _startWithWindows,
+            capture,
             openLog,
             exit,
         });

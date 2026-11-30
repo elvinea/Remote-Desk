@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>RemoteDesk.Host</AssemblyName>
     <RootNamespace>RemoteDesk.Host</RootNamespace>
-    <Version>0.6.0</Version>
+    <Version>0.6.1</Version>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <!-- Lets the project build on non-Windows machines (CI uses Windows anyway). -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
