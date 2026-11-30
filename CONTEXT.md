@@ -35,6 +35,9 @@ Read this first when picking the project back up.
 - [ ] Phase 5 (needs testing): overlay templates — editor (drag/resize, keys/sequence/mouse/d-pad, tap/hold/toggle, colour), JSON files in Documents/Templates (Files app), import/share, starter WoW/Media/Desktop, per-host default
 - [ ] Phase 6 (built, needs testing): iPhone GameController → input 0x07 → ViGEmBus Xbox 360 pad on PC (driver install needed)
 - [ ] Phase 7 (built, needs testing): Android host app — MediaProjection + MediaCodec + AudioPlaybackCapture + Accessibility input; no root/ADB
+- Android box = Formuler Z10 Pro, Android 10, not rooted. Formuler hides Accessibility settings and the OK button was greyed out → added on-box ADB setup (dadb → 127.0.0.1:5555) that enables the accessibility service and sends real key presses (`input keyevent`). Needs USB/network debugging on.
+- Android builds now signed with committed `android-host/remotedesk-debug.keystore` so updates keep identity/pairing.
+- Surfshark on the box: Remote Desk Host must be in Bypasser (VPN blocks LAN inbound); app also binds to the home network.
 - [ ] Phase 8: away from home (port forward + DuckDNS + hardening)
 - [ ] Phase 9: polish
 - Android testing deferred by James until Windows → iPhone works
