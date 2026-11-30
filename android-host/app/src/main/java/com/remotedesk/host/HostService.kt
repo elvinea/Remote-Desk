@@ -86,6 +86,7 @@ class HostService : Service(), HostServer.MediaSources {
 
                 // With a VPN on, keep our traffic on the home network so the iPhone can reach us.
                 HomeNetwork.bindProcess(this)
+                AdbBridge.reconnectIfSetUp(this)
                 val s = HostServer(this, devices) { if (projection != null) this else null }
                 try {
                     s.start()

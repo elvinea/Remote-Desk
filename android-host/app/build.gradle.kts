@@ -12,8 +12,8 @@ android {
         // Android 10+: needed to capture app sound and for the encoder options used.
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.7.1"
+        versionCode = 4
+        versionName = "0.7.2"
     }
 
     // A fixed signing key (committed on purpose: it's a debug key, not a secret) so each new
@@ -46,4 +46,6 @@ android {
 dependencies {
     // QR code for pairing
     implementation("com.google.zxing:core:3.5.3")
+    // Talks to the box's own ADB service (no PC needed) for control setup and real key presses
+    implementation("dev.mobile:dadb:1.2.10")
 }

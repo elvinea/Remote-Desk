@@ -63,6 +63,7 @@ class InputService : AccessibilityService() {
         x = w / 2f
         y = h / 2f
         addCursor()
+        AdbBridge.reconnectIfSetUp(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
@@ -170,6 +171,14 @@ class InputService : AccessibilityService() {
 
     private fun key(vk: Int, down: Boolean) {
         if (!down) return
+        // With ADB set up, send real key presses (arrows, Enter, letters… all work).
+        if (AdbBridge.connected) {
+            val code = AdbBridge.androidKeyCode(vk)
+            if (code != null) {
+                AdbBridge.keyEvent(code)
+                return
+            }
+        }
         when (vk) {
             0x1B -> performGlobalAction(GLOBAL_ACTION_BACK)                 // Esc
             0x5B, 0x5C, 0x24 -> performGlobalAction(GLOBAL_ACTION_HOME)     // Win, Home
@@ -212,7 +221,10 @@ class InputService : AccessibilityService() {
         rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
 
     private fun typeText(text: String) {
-        val node = focusedField() ?: return
+        val node = focusedField() ?: run {
+            if (AdbBridge.connected) AdbBridge.text(text)
+            return
+        }
         val current = node.text?.toString().orEmpty().takeUnless { node.isShowingHintText } ?: ""
         setText(node, current + text)
     }

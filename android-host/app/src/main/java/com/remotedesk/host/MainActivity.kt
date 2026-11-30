@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var pairButton: Button
     private lateinit var controlButton: Button
     private lateinit var devicesButton: Button
+    private lateinit var adbButton: Button
     private lateinit var qrImage: ImageView
     private lateinit var qrText: TextView
     private var pairing: PairingSession? = null
@@ -71,8 +72,9 @@ class MainActivity : Activity() {
         hostButton = button("Start hosting") { toggleHosting() }
         pairButton = button("Pair new device") { showPairing() }
         controlButton = button("Turn on control (Accessibility)") { openAccessibilitySettings() }
+        adbButton = button("Set up full control (ADB, no PC)") { showAdbSetup() }
         devicesButton = button("Paired devices") { showDevices() }
-        listOf(hostButton, pairButton, controlButton, devicesButton).forEach { layout.addView(it) }
+        listOf(hostButton, pairButton, controlButton, adbButton, devicesButton).forEach { layout.addView(it) }
 
         qrImage = ImageView(this).apply { visibility = View.GONE }
         qrText = TextView(this).apply { textSize = 18f; gravity = Gravity.CENTER; visibility = View.GONE }
@@ -114,6 +116,7 @@ class MainActivity : Activity() {
         status.text = buildString {
             appendLine(if (hosting) "● Hosting on ${localAddress() ?: "this network"}" else "○ Not hosting")
             appendLine(if (control) "● Control is on" else "○ Control is off (view only)")
+            appendLine(if (AdbBridge.connected) "● Full keys on (ADB)" else "○ Full keys off (set up ADB for arrows/Enter)")
             if (connected.isNotEmpty()) appendLine("Connected: ${connected.joinToString()}")
         }
         hostButton.text = if (hosting) "Stop hosting" else "Start hosting"
@@ -285,6 +288,43 @@ class MainActivity : Activity() {
             .setMessage("This box won't let apps open that screen. Open its Settings from the home screen instead, or use the ADB commands.")
             .setPositiveButton("OK", null)
             .show()
+    }
+
+    // MARK: ADB setup (no PC)
+
+    private fun showAdbSetup() {
+        val msg = buildString {
+            appendLine("This turns on control and full key presses (arrows, Enter, Back, letters) without a PC.")
+            appendLine()
+            appendLine("1. Settings → Device Preferences → About → select Build 7 times (\"You are a developer\").")
+            appendLine("2. Settings → Developer options → turn on USB debugging (and Network / ADB debugging if listed).")
+            appendLine("3. Come back here and press Connect.")
+            appendLine("4. When the box asks \"Allow debugging?\", tick Always allow and choose OK.")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Full control with ADB")
+            .setMessage(msg)
+            .setPositiveButton("Connect") { _, _ -> runAdbSetup() }
+            .setNeutralButton("Open Settings") { _, _ -> tryOpen(listOf(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) + settingsIntents()) }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun runAdbSetup() {
+        adbButton.isEnabled = false
+        adbButton.text = "Connecting… (look for an \"Allow debugging?\" prompt)"
+        AdbBridge.setUp(this) { error ->
+            runOnUiThread {
+                adbButton.isEnabled = true
+                adbButton.text = "Set up full control (ADB, no PC)"
+                AlertDialog.Builder(this)
+                    .setTitle(if (error == null) "Done" else "Couldn't connect")
+                    .setMessage(error ?: "Control and full key presses are on. You can turn USB debugging off later if you only need taps and typing; arrows and Enter need it left on.")
+                    .setPositiveButton("OK", null)
+                    .show()
+                refresh()
+            }
+        }
     }
 
     // MARK: helpers
