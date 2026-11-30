@@ -7,6 +7,10 @@ on:
       - ".github/workflows/windows-host.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write   # to create/read the pinned ffmpeg release
+  actions: read     # to fetch the known-good build's files
+
 jobs:
   build:
     runs-on: windows-latest
@@ -25,15 +29,41 @@ jobs:
           -p:IncludeNativeLibrariesForSelfExtract=true
           -o out
 
-      - name: Bundle ffmpeg (screen capture + H.264 encoding)
+      # ffmpeg is pinned to one exact file (the one Smart App Control already allowed),
+      # kept as an asset on the "ffmpeg-pinned" release, so it doesn't change every build.
+      - name: Get pinned ffmpeg
+        id: pinned
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download ffmpeg-pinned -p ffmpeg.exe -D out --repo $env:GITHUB_REPOSITORY 2>$null
+          if (Test-Path out/ffmpeg.exe) { "found=true" >> $env:GITHUB_OUTPUT } else { "found=false" >> $env:GITHUB_OUTPUT }
+
+      # First time only: take ffmpeg.exe from the 29 Nov build that ran, and save it as the pinned release.
+      - name: Fetch ffmpeg from the known-good build
+        if: steps.pinned.outputs.found != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: RemoteDesk-Host-win-x64
+          run-id: 46321368808
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: known-good
+
+      - name: Save pinned ffmpeg release
+        if: steps.pinned.outputs.found != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          Copy-Item known-good/ffmpeg.exe out/ffmpeg.exe
+          gh release create ffmpeg-pinned known-good/ffmpeg.exe --title "Pinned ffmpeg" --notes "Fixed ffmpeg.exe bundled with the Windows host." --repo $env:GITHUB_REPOSITORY
+
+      - name: Show ffmpeg version
         shell: pwsh
         run: |
-          $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
-          Invoke-WebRequest -Uri $url -OutFile ffmpeg.zip
-          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-dl
-          $exe = Get-ChildItem ffmpeg-dl -Recurse -Filter ffmpeg.exe | Select-Object -First 1
-          Copy-Item $exe.FullName out/ffmpeg.exe
           & out/ffmpeg.exe -hide_banner -version | Select-Object -First 1
+          (Get-FileHash out/ffmpeg.exe).Hash
 
       - uses: actions/upload-artifact@v4
         with:
