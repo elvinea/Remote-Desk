@@ -87,6 +87,10 @@ enum KeyCatalog {
             Key(name: "Ctrl", vk: 0xA2), Key(name: "Shift", vk: 0xA0), Key(name: "Alt", vk: 0xA4), Key(name: "Win", vk: 0x5B),
             Key(name: "Right Ctrl", vk: 0xA3), Key(name: "Right Shift", vk: 0xA1), Key(name: "Right Alt", vk: 0xA5),
         ]),
+        Group(name: "TV remote", keys: [
+            Key(name: "OK / Select", vk: 0x29), Key(name: "Back", vk: 0xA6), Key(name: "Home", vk: 0xAC),
+            Key(name: "Up", vk: 0x26), Key(name: "Down", vk: 0x28), Key(name: "Left", vk: 0x25), Key(name: "Right", vk: 0x27),
+        ]),
         Group(name: "Common", keys: [
             Key(name: "Space", vk: 0x20), Key(name: "Enter", vk: 0x0D), Key(name: "Esc", vk: 0x1B), Key(name: "Tab", vk: 0x09),
             Key(name: "Backspace", vk: 0x08), Key(name: "Delete", vk: 0x2E), Key(name: "Insert", vk: 0x2D),
@@ -134,7 +138,7 @@ enum KeyCatalog {
 
 extension OverlayTemplate {
     static var starters: [OverlayTemplate] {
-        [wow, media, desktop]
+        [wow, media, desktop, tvRemote]
     }
 
     private static func key(_ label: String, _ vks: [UInt16], x: Double, y: Double, w: Double = 0.09, h: Double = 0.14,
@@ -170,6 +174,23 @@ extension OverlayTemplate {
             key("Vol −", [0xAE], x: 0.88, y: 0.48, behaviour: .tap, color: "94A3B8"),
             key("Mute", [0x4D], x: 0.88, y: 0.66, behaviour: .tap, color: "94A3B8"),
             key("Full", [0x46], x: 0.03, y: 0.80, behaviour: .tap, color: "F59E0B"),
+        ]
+        return t
+    }
+
+    /// For the Android box: D-pad, OK, Back, Home, Play/Pause.
+    static var tvRemote: OverlayTemplate {
+        var t = OverlayTemplate(name: "TV Remote")
+        let w = 0.09, h = 0.15
+        t.buttons = [
+            key("▲", [0x26], x: 0.78, y: 0.38, w: w, h: h, behaviour: .tap),
+            key("◀", [0x25], x: 0.68, y: 0.55, w: w, h: h, behaviour: .tap),
+            key("OK", [0x29], x: 0.78, y: 0.55, w: w, h: h, behaviour: .tap, color: "2DD4BF"),
+            key("▶", [0x27], x: 0.88, y: 0.55, w: w, h: h, behaviour: .tap),
+            key("▼", [0x28], x: 0.78, y: 0.72, w: w, h: h, behaviour: .tap),
+            key("Back", [0xA6], x: 0.03, y: 0.55, w: w, h: h, behaviour: .tap, color: "F59E0B"),
+            key("Home", [0xAC], x: 0.03, y: 0.72, w: w, h: h, behaviour: .tap, color: "A78BFA"),
+            key("⏯", [0xB3], x: 0.13, y: 0.72, w: w, h: h, behaviour: .tap, color: "94A3B8"),
         ]
         return t
     }

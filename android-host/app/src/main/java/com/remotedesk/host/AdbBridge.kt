@@ -122,6 +122,9 @@ object AdbBridge {
         in 0x70..0x7B -> 131 + (vk - 0x70)      // F1–F12
         in 0x60..0x69 -> 144 + (vk - 0x60)      // numpad 0–9
         0x26 -> 19; 0x28 -> 20; 0x25 -> 21; 0x27 -> 22 // arrows → D-pad
+        0x29 -> 23      // Select → D-pad centre (OK)
+        0xA6 -> 4       // Browser Back → Back
+        0xAC -> 3       // Browser Home → Home
         0x0D -> 66      // Enter
         0x20 -> 62      // Space
         0x08 -> 67      // Backspace

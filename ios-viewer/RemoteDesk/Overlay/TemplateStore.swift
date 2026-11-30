@@ -8,6 +8,7 @@ final class TemplateStore: ObservableObject {
     private let folder: URL
     private let hostDefaultsKey = "templateForHost.v1"
     private let seededKey = "templatesSeeded.v1"
+    private let seededTVKey = "templatesSeededTV.v1"
 
     init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -17,6 +18,12 @@ final class TemplateStore: ObservableObject {
         if !UserDefaults.standard.bool(forKey: seededKey) {
             OverlayTemplate.starters.forEach(save)
             UserDefaults.standard.set(true, forKey: seededKey)
+            UserDefaults.standard.set(true, forKey: seededTVKey)
+        }
+        // Added later: give existing installs the TV Remote layout once.
+        if !UserDefaults.standard.bool(forKey: seededTVKey) {
+            save(OverlayTemplate.tvRemote)
+            UserDefaults.standard.set(true, forKey: seededTVKey)
         }
         reload()
     }

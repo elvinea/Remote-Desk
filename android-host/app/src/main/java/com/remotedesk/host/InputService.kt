@@ -180,7 +180,9 @@ class InputService : AccessibilityService() {
             }
         }
         when (vk) {
-            0x1B -> performGlobalAction(GLOBAL_ACTION_BACK)                 // Esc
+            0x1B, 0xA6 -> performGlobalAction(GLOBAL_ACTION_BACK)           // Esc, Back
+            0xAC -> performGlobalAction(GLOBAL_ACTION_HOME)                 // Home (TV)
+            0x29 -> tap(x, y, 40L)                                          // OK without ADB: tap at the cursor
             0x5B, 0x5C, 0x24 -> performGlobalAction(GLOBAL_ACTION_HOME)     // Win, Home
             0x5D -> performGlobalAction(GLOBAL_ACTION_RECENTS)             // Menu
             0x08 -> backspace()

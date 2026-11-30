@@ -12,8 +12,8 @@ android {
         // Android 10+: needed to capture app sound and for the encoder options used.
         minSdk = 29
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.7.2"
+        versionCode = 5
+        versionName = "0.7.3"
     }
 
     // A fixed signing key (committed on purpose: it's a debug key, not a secret) so each new
