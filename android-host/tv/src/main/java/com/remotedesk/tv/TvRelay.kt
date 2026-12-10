@@ -87,13 +87,16 @@ object TvConfig {
         val parts = url.path.split('/').filter { it.isNotEmpty() }
         val i = parts.indexOfFirst { it == "live" || it == "movie" || it == "series" }
         return if (i >= 0 && parts.size >= i + 3) {
-            Triple(server, URLDecoder.decode(parts[i + 1], "UTF-8"), URLDecoder.decode(parts[i + 2], "UTF-8"))
+            Triple(server, pathDecode(parts[i + 1]), pathDecode(parts[i + 2]))
         } else {
             Triple(server, null, null)
         }
     }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Decodes %XX in a URL path segment, keeping "+" as a plus (it isn't a space in paths). */
+    private fun pathDecode(s: String): String = URLDecoder.decode(s.replace("+", "%2B"), "UTF-8")
 
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

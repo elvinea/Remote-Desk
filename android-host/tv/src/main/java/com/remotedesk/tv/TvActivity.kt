@@ -29,7 +29,7 @@ class TvActivity : Activity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(pad, pad, pad, pad)
         }
-        layout.addView(TextView(this).apply { text = "Remote Desk TV 0.1.0"; textSize = 24f })
+        layout.addView(TextView(this).apply { text = "Remote Desk TV 0.1.1"; textSize = 24f })
         layout.addView(TextView(this).apply {
             textSize = 14f
             setPadding(0, pad / 2, 0, 0)
@@ -100,7 +100,7 @@ class TvActivity : Activity() {
                     return@setPositiveButton
                 }
                 val u = user.text.toString().trim().ifEmpty { parsed.second ?: "" }
-                val p = pass.text.toString().ifEmpty { parsed.third ?: saved?.pass ?: "" }
+                val p = pass.text.toString().trim().ifEmpty { parsed.third ?: saved?.pass ?: "" }
                 if (u.isEmpty() || p.isEmpty()) {
                     message("TV login", "Enter the username and password too.")
                     return@setPositiveButton
