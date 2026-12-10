@@ -371,6 +371,22 @@ object TvRelay {
         val details = StringBuilder()
         for (c in candidates) {
             val server = if (c.endsWith(":443")) "https://${c.removeSuffix(":443")}" else if (c.endsWith(":80")) "http://${c.removeSuffix(":80")}" else "http://$c"
+            // First ask WITHOUT the login: only a real Xtream server answers with "user_info".
+            // The username/password are only ever sent to servers that pass this check, never to
+            // the other servers MyTVOnline talks to (logos, updates, analytics…).
+            val looksXtream = try {
+                val pre = TvNet.open(ctx, "$server/player_api.php", 5000)
+                pre.connectTimeout = 5000
+                val body = (if (pre.responseCode in 200..499) (pre.errorStream ?: pre.inputStream) else null)
+                    ?.use { readLimited(it, 64 * 1024) }?.toString(Charsets.UTF_8).orEmpty()
+                body.contains("user_info") || body.contains("\"auth\"")
+            } catch (e: Exception) {
+                false
+            }
+            if (!looksXtream) {
+                details.append("• $c: not an IPTV login server (login not sent)\n")
+                continue
+            }
             val result = try {
                 val conn = TvNet.open(ctx, "$server/player_api.php?username=${enc(login.user)}&password=${enc(login.pass)}", 6000)
                 conn.connectTimeout = 5000
