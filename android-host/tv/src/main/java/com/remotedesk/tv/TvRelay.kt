@@ -374,17 +374,20 @@ object TvRelay {
             // First ask WITHOUT the login: only a real Xtream server answers with "user_info".
             // The username/password are only ever sent to servers that pass this check, never to
             // the other servers MyTVOnline talks to (logos, updates, analytics…).
+            var pre = "no answer"
             val looksXtream = try {
-                val pre = TvNet.open(ctx, "$server/player_api.php", 5000)
-                pre.connectTimeout = 5000
-                val body = (if (pre.responseCode in 200..499) (pre.errorStream ?: pre.inputStream) else null)
+                val conn = TvNet.open(ctx, "$server/player_api.php", 5000)
+                conn.connectTimeout = 5000
+                val code = conn.responseCode
+                val body = (conn.errorStream ?: try { conn.inputStream } catch (_: Exception) { null })
                     ?.use { readLimited(it, 64 * 1024) }?.toString(Charsets.UTF_8).orEmpty()
+                pre = "answered HTTP $code" + if (body.isBlank()) " (empty)" else if (body.trimStart().startsWith("<")) " (web page)" else ""
                 body.contains("user_info") || body.contains("\"auth\"")
             } catch (e: Exception) {
                 false
             }
             if (!looksXtream) {
-                details.append("• $c: not an IPTV login server (login not sent)\n")
+                details.append("• $server: $pre, not sent\n")
                 continue
             }
             val result = try {
@@ -404,7 +407,7 @@ object TvRelay {
             } catch (e: Exception) {
                 "no answer"
             }
-            details.append("• $c: $result\n")
+            details.append("• $server: login tried, $result\n")
         }
         return JSONObject().put("details", details.toString().trim())
     }

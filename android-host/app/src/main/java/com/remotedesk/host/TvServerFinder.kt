@@ -164,7 +164,9 @@ object TvServerFinder {
         return if (ok.isNotEmpty()) {
             "Found it: $ok\n\nRemote Desk TV now uses this server. On the iPhone, go to the TV tab → ⋯ → Reload channels."
         } else {
-            "Found ${candidates.size} addresses in the app, but none is a login server that accepts your login. Ask your provider for the \"Xtream DNS / server URL\"."
+            "Found ${candidates.size} addresses in the app. None looked like a login server that accepts your login:\n\n" +
+                reply.optString("details") +
+                "\n\nIf one of these looks like your provider, type it into Remote Desk TV → TV login → Server, then reload channels on the iPhone."
         }
     }
 
