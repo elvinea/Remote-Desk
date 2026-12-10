@@ -370,7 +370,7 @@ object TvRelay {
         val login = TvConfig.load(ctx) ?: throw IOException("Save your username and password in Remote Desk TV first.")
         val details = StringBuilder()
         for (c in candidates) {
-            val server = if (c.endsWith(":443")) "https://${c.removeSuffix(":443")}" else if (c.endsWith(":80")) "http://${c.removeSuffix(":80")}" else "http://$c"
+            val server = if (c.contains("://")) c.trimEnd('/') else if (c.endsWith(":443")) "https://${c.removeSuffix(":443")}" else if (c.endsWith(":80")) "http://${c.removeSuffix(":80")}" else "http://$c"
             // First ask WITHOUT the login: only a real Xtream server answers with "user_info".
             // The username/password are only ever sent to servers that pass this check, never to
             // the other servers MyTVOnline talks to (logos, updates, analytics…).

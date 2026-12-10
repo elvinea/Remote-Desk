@@ -54,6 +54,8 @@ object TvServerFinder {
         Log.i(TAG, "Watching ${wanted.values}")
 
         val seen = HashMap<String, Int>()
+        // Remember the log position so we only read what MyTVOnline writes from now on.
+        val since = AdbBridge.output(ctx, "date '+%m-%d %H:%M:%S.000'")?.trim()
         val until = System.currentTimeMillis() + seconds * 1000L
         while (System.currentTimeMillis() < until) {
             val left = (until - System.currentTimeMillis()) / 1000
@@ -69,23 +71,42 @@ object TvServerFinder {
                 val remote = endpoint(f[2]) ?: continue
                 seen[remote] = (seen[remote] ?: 0) + 1
             }
-            Thread.sleep(700)
+            Thread.sleep(250)
         }
-        if (seen.isEmpty()) {
+        // Server names from the log (works even behind CDNs where an address alone doesn't).
+        val named = LinkedHashSet<String>()
+        if (!since.isNullOrBlank()) {
+            val log = AdbBridge.output(ctx, "logcat -d -T '$since' 2>/dev/null") ?: ""
+            val urlRe = Regex("(https?)://([A-Za-z0-9.-]+\\.[A-Za-z]{2,})(:\\d+)?")
+            for (m in urlRe.findAll(log)) {
+                val host = m.groupValues[2].lowercase()
+                if (IGNORE_HOSTS.any { host == it || host.endsWith(".$it") }) continue
+                named += "${m.groupValues[1]}://$host${m.groupValues[3]}"
+            }
+            Log.i(TAG, "Names from the log: ${named.size}")
+        }
+        if (seen.isEmpty() && named.isEmpty()) {
             return "MyTVOnline didn't connect to anything while I was watching. Try again, and in MyTVOnline go to Change Playlist and select your playlist (or refresh it) during the countdown."
         }
-        val candidates = seen.entries.sortedByDescending { it.value }.map { it.key }.take(12)
+        val candidates = (named.toList() + seen.entries.sortedByDescending { it.value }.map { it.key }).distinct().take(20)
         status = "Testing ${candidates.size} servers with your login…"
         val reply = TvBridge.probe(ctx, candidates)
         val found = reply.optString("found")
         return if (found.isNotEmpty()) {
             "Found it: $found\n\nRemote Desk TV now uses this server. On the iPhone, go to the TV tab → ⋯ → Reload channels."
         } else {
-            "MyTVOnline talked to ${candidates.size} servers, but none accepted the login:\n" +
+            "Tried ${candidates.size} servers MyTVOnline used, but none accepted the login:\n" +
                 reply.optString("details") +
                 "\n\nThe provider's server may need its name rather than its address. Ask your provider for the \"Xtream DNS / server URL\"."
         }
     }
+
+    private val IGNORE_HOSTS = listOf(
+        "google.com", "googleapis.com", "gstatic.com", "android.com", "googlevideo.com", "doubleclick.net",
+        "facebook.com", "crashlytics.com", "firebaseio.com", "app-measurement.com", "surfshark.com",
+        "ipify.org", "w3.org", "apache.org", "xmlpull.org", "schemas.android.com", "example.com",
+        "tmdb.org", "themoviedb.org", "imdb.com",
+    )
 
     /** "0100007F:1F90" (or the 32-hex IPv6 form) → "1.2.3.4:8080"; null for local/private addresses. */
     private fun endpoint(hex: String): String? {
