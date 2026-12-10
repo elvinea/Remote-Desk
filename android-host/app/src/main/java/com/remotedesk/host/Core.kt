@@ -144,6 +144,7 @@ object Frames {
     const val VIDEO: Int = 1
     const val AUDIO: Int = 2
     const val INPUT: Int = 3
+    const val TV: Int = 4
     private const val MAX_INCOMING = 64 * 1024
 
     class Frame(val kind: Int, val body: ByteArray)

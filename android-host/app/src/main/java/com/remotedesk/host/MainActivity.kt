@@ -16,7 +16,10 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.text.InputType
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -41,6 +44,7 @@ class MainActivity : Activity() {
     private lateinit var controlButton: Button
     private lateinit var devicesButton: Button
     private lateinit var adbButton: Button
+    private lateinit var tvButton: Button
     private lateinit var qrImage: ImageView
     private lateinit var qrText: TextView
     private var pairing: PairingSession? = null
@@ -74,7 +78,8 @@ class MainActivity : Activity() {
         controlButton = button("Turn on control (Accessibility)") { openAccessibilitySettings() }
         adbButton = button("Set up full control (ADB, no PC)") { showAdbSetup() }
         devicesButton = button("Paired devices") { showDevices() }
-        listOf(hostButton, pairButton, controlButton, adbButton, devicesButton).forEach { layout.addView(it) }
+        tvButton = button("TV to iPhone (login & VPN check)") { showTvSettings() }
+        listOf(hostButton, pairButton, controlButton, adbButton, devicesButton, tvButton).forEach { layout.addView(it) }
 
         qrImage = ImageView(this).apply { visibility = View.GONE }
         qrText = TextView(this).apply { textSize = 18f; gravity = Gravity.CENTER; visibility = View.GONE }
@@ -118,6 +123,15 @@ class MainActivity : Activity() {
             appendLine(if (control) "● Control is on" else "○ Control is off (view only)")
             appendLine(if (AdbBridge.connected) "● Full keys on (ADB)" else "○ Full keys off (set up ADB for arrows/Enter)")
             if (connected.isNotEmpty()) appendLine("Connected: ${connected.joinToString()}")
+            if (TvConfig.load(this@MainActivity) != null) {
+                val c = TvNet.last
+                appendLine(when {
+                    c == null -> "○ TV: login saved (route not checked yet)"
+                    c.viaVpn -> "● TV: downloads go through the VPN (${c.downloadIp})"
+                    c.ok -> "○ TV: downloads NOT through the VPN"
+                    else -> "○ TV: blocked, no VPN route"
+                })
+            }
         }
         hostButton.text = if (hosting) "Stop hosting" else "Start hosting"
         pairButton.isEnabled = hosting
@@ -325,6 +339,85 @@ class MainActivity : Activity() {
                 refresh()
             }
         }
+    }
+
+    // MARK: TV relay
+
+    private fun showTvSettings() {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val saved = TvConfig.load(this)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+        fun label(t: String) = TextView(this).apply { text = t; setPadding(0, pad / 2, 0, 0) }
+        val server = EditText(this).apply {
+            hint = "http://server:port (or paste a whole stream link)"
+            setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setText(saved?.server ?: "")
+        }
+        val user = EditText(this).apply { hint = "Username"; setSingleLine(); setText(saved?.user ?: "") }
+        val pass = EditText(this).apply {
+            hint = if (saved != null) "Password (leave blank to keep)" else "Password"
+            setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val vpn = CheckBox(this).apply {
+            text = "Only download TV through the VPN (recommended)"
+            isChecked = TvConfig.requireVpn(this@MainActivity)
+        }
+        box.addView(label("The box downloads TV from your provider and passes it to the iPhone. This login stays on the box."))
+        box.addView(label("Server")); box.addView(server)
+        box.addView(label("Username")); box.addView(user)
+        box.addView(label("Password")); box.addView(pass)
+        box.addView(vpn)
+
+        AlertDialog.Builder(this)
+            .setTitle("TV to iPhone")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Save & check") { _, _ ->
+                val parsed = TvConfig.parseServer(server.text.toString())
+                if (parsed == null) {
+                    message("TV login", "That server address doesn't look right. It should look like http://name.com:8080")
+                    return@setPositiveButton
+                }
+                val u = user.text.toString().trim().ifEmpty { parsed.second ?: "" }
+                val p = pass.text.toString().ifEmpty { parsed.third ?: saved?.pass ?: "" }
+                if (u.isEmpty() || p.isEmpty()) {
+                    message("TV login", "Enter the username and password too.")
+                    return@setPositiveButton
+                }
+                TvConfig.setRequireVpn(this, vpn.isChecked)
+                TvConfig.save(this, TvConfig.Login(parsed.first, u, p))
+                checkTvRoute()
+            }
+            .setNeutralButton(if (saved != null) "Remove login" else "Cancel") { _, _ ->
+                if (saved != null) TvConfig.clear(this)
+            }
+            .setNegativeButton(if (saved != null) "Check VPN route" else "Close") { _, _ ->
+                if (saved != null) checkTvRoute()
+            }
+            .show()
+    }
+
+    private fun checkTvRoute() {
+        tvButton.isEnabled = false
+        tvButton.text = "Checking the route…"
+        Thread {
+            val c = TvNet.check(this)
+            runOnUiThread {
+                tvButton.isEnabled = true
+                tvButton.text = "TV to iPhone (login & VPN check)"
+                message(if (c.viaVpn) "TV route: VPN ✓" else "TV route: not through VPN", buildString {
+                    appendLine(c.message)
+                    appendLine()
+                    appendLine("TV downloads leave from: ${c.downloadIp ?: "unknown"}")
+                    appendLine("Your home connection is: ${c.homeIp ?: "unknown"}")
+                    if (c.viaVpn) appendLine("\nThese are different, so the provider sees the VPN, not your home.")
+                })
+                refresh()
+            }
+        }.start()
+    }
+
+    private fun message(title: String, text: String) {
+        AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton("OK", null).show()
     }
 
     // MARK: helpers

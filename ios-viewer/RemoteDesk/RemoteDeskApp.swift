@@ -6,6 +6,7 @@ struct RemoteDeskApp: App {
     @StateObject private var client = HostClient()
     @StateObject private var lock = AppLock()
     @StateObject private var templates = TemplateStore()
+    @StateObject private var tv = TvClient()
 
     var body: some Scene {
         WindowGroup {
@@ -14,6 +15,7 @@ struct RemoteDeskApp: App {
                 .environmentObject(client)
                 .environmentObject(lock)
                 .environmentObject(templates)
+                .environmentObject(tv)
         }
     }
 }
@@ -28,6 +30,8 @@ struct RootView: View {
             TabView {
                 HostsView()
                     .tabItem { Label("Hosts", systemImage: "display") }
+                TVView()
+                    .tabItem { Label("TV", systemImage: "tv") }
                 TemplatesView()
                     .tabItem { Label("Keyboards", systemImage: "keyboard") }
                 SettingsView()
