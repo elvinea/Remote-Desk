@@ -94,6 +94,7 @@ class TvRelayService : Service() {
                 "/list" -> json(TvRelay.list(this).toString())
                 "/get" -> TvRelay.get(this, param("p") ?: "")
                 "/stop" -> { TvRelay.stop(); json("{}") }
+                "/probe" -> json(TvRelay.probe(this, (param("c") ?: "").split(',').filter { it.isNotBlank() }).toString())
                 else -> TvRelay.Reply(404, "text/plain", "Not found".toByteArray())
             }
         } catch (e: Exception) {

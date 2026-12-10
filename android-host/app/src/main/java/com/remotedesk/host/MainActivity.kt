@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var devicesButton: Button
     private lateinit var adbButton: Button
     private lateinit var tvButton: Button
+    private lateinit var findButton: Button
     private lateinit var qrImage: ImageView
     private lateinit var qrText: TextView
     private var pairing: PairingSession? = null
@@ -76,7 +77,8 @@ class MainActivity : Activity() {
         adbButton = button("Set up full control (ADB, no PC)") { showAdbSetup() }
         devicesButton = button("Paired devices") { showDevices() }
         tvButton = button("TV to iPhone (opens Remote Desk TV)") { openTvHelper() }
-        listOf(hostButton, pairButton, controlButton, adbButton, devicesButton, tvButton).forEach { layout.addView(it) }
+        findButton = button("Find TV server (if the provider hides it)") { startFindServer() }
+        listOf(hostButton, pairButton, controlButton, adbButton, devicesButton, tvButton, findButton).forEach { layout.addView(it) }
 
         qrImage = ImageView(this).apply { visibility = View.GONE }
         qrText = TextView(this).apply { textSize = 18f; gravity = Gravity.CENTER; visibility = View.GONE }
@@ -121,8 +123,14 @@ class MainActivity : Activity() {
             appendLine(if (AdbBridge.connected) "● Full keys on (ADB)" else "○ Full keys off (set up ADB for arrows/Enter)")
             if (connected.isNotEmpty()) appendLine("Connected: ${connected.joinToString()}")
             appendLine(if (TvBridge.installed(this@MainActivity)) "● TV helper installed" else "○ TV helper not installed")
+            TvServerFinder.status?.let { appendLine("TV server search: $it") }
         }
         hostButton.text = if (hosting) "Stop hosting" else "Start hosting"
+        findButton.isEnabled = !TvServerFinder.running
+        TvServerFinder.result?.let {
+            TvServerFinder.result = null
+            AlertDialog.Builder(this).setTitle("TV server search").setMessage(it).setPositiveButton("OK", null).show()
+        }
         pairButton.isEnabled = hosting
         controlButton.text = if (control) "Control is on (Accessibility settings)" else "Turn on control (Accessibility)"
 
@@ -344,6 +352,25 @@ class MainActivity : Activity() {
                 .setPositiveButton("OK", null)
                 .show()
         }
+    }
+
+    private fun startFindServer() {
+        if (!TvBridge.installed(this)) { openTvHelper(); return }
+        AlertDialog.Builder(this)
+            .setTitle("Find TV server")
+            .setMessage(buildString {
+                appendLine("Your provider hides its login server, so the box will spot it while MyTVOnline logs in.")
+                appendLine()
+                appendLine("1. Make sure your username and password are saved in Remote Desk TV.")
+                appendLine("2. Press Start, then press Home and open MyTVOnline.")
+                appendLine("3. In MyTVOnline: Settings → Change Playlist → select your playlist (or refresh it) so it logs in again.")
+                appendLine("4. Come back here after about 45 seconds for the result.")
+                appendLine()
+                appendLine("Needs the ADB setup (\"Set up full control\") done.")
+            })
+            .setPositiveButton("Start") { _, _ -> TvServerFinder.start(this) }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     // MARK: helpers

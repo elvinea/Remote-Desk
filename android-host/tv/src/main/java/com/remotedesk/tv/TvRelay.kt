@@ -188,6 +188,8 @@ object TvNet {
                 homeIp != null && vpnIp == homeIp -> Check(!requireVpn, false, vpnIp, homeIp,
                     if (requireVpn) "Blocked: the VPN route shows your home IP, so it isn't really going through the VPN."
                     else "Warning: TV downloads show your home IP.")
+                homeIp == null -> Check(true, true, vpnIp, null,
+                    "OK: TV downloads go through the VPN. This app can't reach your home connection directly at all, so it can't download outside the VPN.")
                 else -> Check(true, true, vpnIp, homeIp, "OK: TV downloads go through the VPN.")
             }
         }
@@ -358,6 +360,37 @@ object TvRelay {
         current = fresh
         fresh.start()
         return fresh
+    }
+
+    /**
+     * Tries the saved username/password on each "ip:port" (servers MyTVOnline was seen using).
+     * Saves and returns the first one that accepts the login.
+     */
+    fun probe(ctx: Context, candidates: List<String>): JSONObject {
+        val login = TvConfig.load(ctx) ?: throw IOException("Save your username and password in Remote Desk TV first.")
+        val details = StringBuilder()
+        for (c in candidates) {
+            val server = if (c.endsWith(":443")) "https://${c.removeSuffix(":443")}" else if (c.endsWith(":80")) "http://${c.removeSuffix(":80")}" else "http://$c"
+            val result = try {
+                val conn = TvNet.open(ctx, "$server/player_api.php?username=${enc(login.user)}&password=${enc(login.pass)}", 6000)
+                conn.connectTimeout = 5000
+                val code = conn.responseCode
+                if (code != 200) "HTTP $code" else {
+                    val o = JSONObject(conn.inputStream.use { readLimited(it, 1024 * 1024) }.toString(Charsets.UTF_8))
+                    val auth = o.optJSONObject("user_info")?.optString("auth")
+                    if (auth == "1") {
+                        TvConfig.save(ctx, login.copy(server = server))
+                        Log.i(TV_TAG, "Login server found: $server")
+                        return JSONObject().put("found", server)
+                    }
+                    "login refused"
+                }
+            } catch (e: Exception) {
+                "no answer"
+            }
+            details.append("• $c: $result\n")
+        }
+        return JSONObject().put("details", details.toString().trim())
     }
 
     private fun icon(ctx: Context, url: String): Reply {

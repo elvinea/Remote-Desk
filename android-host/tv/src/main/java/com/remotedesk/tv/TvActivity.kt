@@ -29,7 +29,7 @@ class TvActivity : Activity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(pad, pad, pad, pad)
         }
-        layout.addView(TextView(this).apply { text = "Remote Desk TV 0.1.1"; textSize = 24f })
+        layout.addView(TextView(this).apply { text = "Remote Desk TV 0.1.2"; textSize = 24f })
         layout.addView(TextView(this).apply {
             textSize = 14f
             setPadding(0, pad / 2, 0, 0)
@@ -131,7 +131,8 @@ class TvActivity : Activity() {
                     appendLine()
                     appendLine("TV downloads leave from: ${c.downloadIp ?: "unknown"}")
                     appendLine("Your home connection is: ${c.homeIp ?: "unknown"}")
-                    if (c.viaVpn) appendLine("\nThese are different, so the provider sees the VPN, not your home.")
+                    if (c.viaVpn && c.homeIp != null) appendLine("\nThese are different, so the provider sees the VPN, not your home.")
+                    if (c.viaVpn && c.homeIp == null) appendLine("\n\"Unknown\" is good here: this app is locked inside the VPN.")
                 })
                 refresh()
             }

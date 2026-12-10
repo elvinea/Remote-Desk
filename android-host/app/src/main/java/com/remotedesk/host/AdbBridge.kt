@@ -91,6 +91,16 @@ object AdbBridge {
         d.shell("settings put secure accessibility_enabled 1")
     }
 
+    /** Runs a shell command and returns its output (blocking; not on the UI thread). Null if ADB isn't available. */
+    fun output(context: Context, command: String): String? = try {
+        val d = dadb ?: if (wasSetUp(context)) connectBlocking(context.applicationContext) else return null
+        d.shell(command).output
+    } catch (e: Exception) {
+        Log.w(TAG, "ADB output failed: $e")
+        dadb = null
+        null
+    }
+
     /** Sends one key press (Android key code). Fire-and-forget. */
     fun keyEvent(code: Int) = run("input keyevent $code")
 

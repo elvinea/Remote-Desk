@@ -84,6 +84,10 @@ object TvBridge {
 
     fun get(ctx: Context, path: String): Reply = call(ctx, "/get?p=" + URLEncoder.encode(path, "UTF-8"))
 
+    /** Asks the helper to try the saved login on each "ip:port"; it saves the first that works. */
+    fun probe(ctx: Context, candidates: List<String>): JSONObject =
+        JSONObject(String(call(ctx, "/probe?c=" + URLEncoder.encode(candidates.joinToString(","), "UTF-8")).ok().body))
+
     fun stop(ctx: Context) {
         try { call(ctx, "/stop") } catch (_: Exception) {}
     }
