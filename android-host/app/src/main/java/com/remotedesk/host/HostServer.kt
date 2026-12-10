@@ -205,14 +205,14 @@ class HostServer(
                 "startAudio" -> startAudio()
                 "stopAudio" -> stopAudio()
                 "bye" -> close()
-                "tvInfo" -> tv { send(TvRelay.info(context)) }
-                "tvList" -> tv { send(TvRelay.list(context)) }
+                "tvInfo" -> tv { send(TvBridge.info(context)) }
+                "tvList" -> tv { send(TvBridge.list(context)) }
                 "tvGet" -> {
                     val rid = msg.optInt("rid")
                     val path = msg.optString("path")
-                    tv { sendTv(rid, TvRelay.get(context, path)) }
+                    tv { sendTv(rid, TvBridge.get(context, path)) }
                 }
-                "tvStop" -> TvRelay.stop()
+                "tvStop" -> tv { TvBridge.stop(context) }
             }
         }
 
@@ -230,7 +230,7 @@ class HostServer(
         }
 
         /** Kind 4: [u32 request id][u16 status][u8 type length][content type][body]. */
-        private fun sendTv(rid: Int, r: TvRelay.Reply) {
+        private fun sendTv(rid: Int, r: TvBridge.Reply) {
             val type = r.contentType.toByteArray().take(255).toByteArray()
             val prefix = java.nio.ByteBuffer.allocate(7 + type.size)
                 .putInt(rid).putShort(r.status.toShort()).put(type.size.toByte()).put(type).array()
@@ -336,5 +336,5 @@ class HostServer(
 }
 
 object BuildConfigVersion {
-    const val NAME = "0.8.0"
+    const val NAME = "0.8.1"
 }

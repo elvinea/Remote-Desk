@@ -1,4 +1,4 @@
-package com.remotedesk.host
+package com.remotedesk.tv
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -146,6 +146,17 @@ object TvNet {
 
     fun forget() { last = null }
 
+    /** The home network (Wi-Fi or Ethernet), ignoring any VPN: used only to learn the home IP for comparison. */
+    fun homeNetwork(ctx: Context): Network? {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        @Suppress("DEPRECATION")
+        return cm.allNetworks.filter { n ->
+            val caps = cm.getNetworkCapabilities(n) ?: return@filter false
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+        }.sortedByDescending { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true }.firstOrNull()
+    }
+
     private fun vpnNetwork(ctx: Context): Network? {
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         @Suppress("DEPRECATION")
@@ -157,19 +168,19 @@ object TvNet {
     /** Checks which way TV downloads would go. Does network calls: never on the UI thread. */
     fun check(ctx: Context): Check {
         val requireVpn = TvConfig.requireVpn(ctx)
-        val home = HomeNetwork.find(ctx)
+        val home = homeNetwork(ctx)
         val homeIp = home?.let { publicIp(it) }
         val vpn = vpnNetwork(ctx)
 
         val result = if (vpn == null) {
             Check(!requireVpn, false, homeIp, homeIp,
-                if (requireVpn) "Blocked: no VPN is available to Remote Desk Host. Turn Surfshark on, and make sure Remote Desk Host is NOT in Surfshark's Bypasser."
+                if (requireVpn) "Blocked: no VPN is available to Remote Desk TV. Turn Surfshark on, and make sure Remote Desk TV is NOT in Surfshark's Bypasser."
                 else "Warning: no VPN. TV downloads come straight from your home connection.")
         } else {
             val vpnIp = publicIp(vpn)
             when {
                 vpnIp == null -> Check(!requireVpn, false, homeIp, homeIp,
-                    if (requireVpn) "Blocked: Surfshark is on but Remote Desk Host can't use it. Remove Remote Desk Host from Surfshark's Bypasser."
+                    if (requireVpn) "Blocked: Surfshark is on but Remote Desk TV can't use it. Remove Remote Desk TV from Surfshark's Bypasser."
                     else "Warning: can't use the VPN. TV downloads come straight from your home connection.")
                 homeIp != null && vpnIp == homeIp -> Check(!requireVpn, false, vpnIp, homeIp,
                     if (requireVpn) "Blocked: the VPN route shows your home IP, so it isn't really going through the VPN."
@@ -186,7 +197,7 @@ object TvNet {
     fun open(ctx: Context, url: String, readTimeoutMs: Int): HttpURLConnection {
         val c = last?.takeIf { System.currentTimeMillis() - it.at < 10 * 60_000 } ?: check(ctx)
         if (!c.ok) throw IOException(c.message)
-        val network = if (c.viaVpn) vpnNetwork(ctx) ?: throw IOException("The VPN went away. Check Surfshark on the box.") else HomeNetwork.find(ctx)
+        val network = if (c.viaVpn) vpnNetwork(ctx) ?: throw IOException("The VPN went away. Check Surfshark on the box.") else homeNetwork(ctx)
         val u = URL(url)
         val conn = (network?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
         conn.connectTimeout = 10_000
@@ -246,6 +257,7 @@ object TvRelay {
     fun info(ctx: Context): JSONObject {
         val login = TvConfig.load(ctx)
         val o = JSONObject().put("type", "tvInfo").put("configured", login != null)
+        if (login == null) o.put("message", "No TV login yet. Open Remote Desk TV on the box and enter it.")
         if (login != null) {
             val c = TvNet.check(ctx)
             o.put("ok", c.ok).put("viaVpn", c.viaVpn).put("message", c.message)
@@ -255,7 +267,7 @@ object TvRelay {
 
     /** Categories and channels, trimmed to what the phone needs. */
     fun list(ctx: Context): JSONObject {
-        val login = TvConfig.load(ctx) ?: throw IOException("No TV login on the box yet. Open Remote Desk Host on the box → TV login.")
+        val login = TvConfig.load(ctx) ?: throw IOException("No TV login on the box yet. Open Remote Desk TV on the box and enter your TV login.")
         val base = "${login.server}/player_api.php?username=${enc(login.user)}&password=${enc(login.pass)}"
         val catsText = getText(ctx, "$base&action=get_live_categories")
         val streamsText = getText(ctx, "$base&action=get_live_streams")
