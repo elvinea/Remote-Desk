@@ -86,7 +86,7 @@ object TvBridge {
 
     /** Asks the helper to try the saved login on each "ip:port"; it saves the first that works. */
     fun probe(ctx: Context, candidates: List<String>): JSONObject =
-        JSONObject(String(call(ctx, "/probe?c=" + URLEncoder.encode(candidates.joinToString(","), "UTF-8")).ok().body))
+        JSONObject(String(call(ctx, "/probe?c=" + URLEncoder.encode(candidates.joinToString(","), "UTF-8"), 15 * 60_000).ok().body))
 
     fun stop(ctx: Context) {
         try { call(ctx, "/stop") } catch (_: Exception) {}
@@ -97,15 +97,15 @@ object TvBridge {
         return this
     }
 
-    private fun call(ctx: Context, target: String): Reply {
+    private fun call(ctx: Context, target: String, timeoutMs: Int = 40_000): Reply {
         val (port, token) = ensure(ctx)
         return try {
-            request(port, token, target)
+            request(port, token, target, timeoutMs)
         } catch (e: IOException) {
             // The helper may have been restarted: bind again once.
             endpoint = null
             val (p2, t2) = ensure(ctx)
-            request(p2, t2, target)
+            request(p2, t2, target, timeoutMs)
         }
     }
 
@@ -125,10 +125,10 @@ object TvBridge {
         return endpoint ?: throw IOException("The Remote Desk TV helper didn't answer.")
     }
 
-    private fun request(port: Int, token: String, target: String): Reply {
+    private fun request(port: Int, token: String, target: String, timeoutMs: Int): Reply {
         Socket().use { s ->
             s.connect(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 3000)
-            s.soTimeout = 40_000
+            s.soTimeout = timeoutMs
             s.getOutputStream().apply {
                 write("GET $target HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Token: $token\r\nConnection: close\r\n\r\n".toByteArray())
                 flush()
