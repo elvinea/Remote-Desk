@@ -362,15 +362,35 @@ class MainActivity : Activity() {
                 appendLine("Your provider hides its login server, so the box will spot it while MyTVOnline logs in.")
                 appendLine()
                 appendLine("1. Make sure your username and password are saved in Remote Desk TV.")
-                appendLine("2. Press Start, then press Home and open MyTVOnline.")
+                appendLine("2. Press Watch MyTVOnline, then press Home and open MyTVOnline.")
                 appendLine("3. In MyTVOnline: Settings → Change Playlist → select your playlist (or refresh it) so it logs in again.")
                 appendLine("4. Come back here after about 45 seconds for the result.")
                 appendLine()
                 appendLine("Needs the ADB setup (\"Set up full control\") done.")
+                appendLine()
+                appendLine("If your provider gave you their own TV app, try Search inside a TV app instead: it looks for the server address built into that app.")
             })
-            .setPositiveButton("Start") { _, _ -> TvServerFinder.start(this) }
+            .setPositiveButton("Watch MyTVOnline") { _, _ -> TvServerFinder.start(this) }
+            .setNeutralButton("Search inside a TV app") { _, _ -> pickAppToScan() }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private fun pickAppToScan() {
+        val apps = TvServerFinder.userApps(this)
+        if (apps.isEmpty()) { message("Search inside a TV app", "No apps found to search."); return }
+        AlertDialog.Builder(this)
+            .setTitle("Which app is your TV provider's app?")
+            .setItems(apps.map { it.second }.toTypedArray()) { _, i ->
+                TvServerFinder.startScanApp(this, apps[i].first)
+                message("Searching", "Looking inside ${apps[i].second} and testing what it finds. The result pops up here in a minute or so.")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun message(title: String, text: String) {
+        AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton("OK", null).show()
     }
 
     // MARK: helpers

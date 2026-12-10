@@ -101,10 +101,79 @@ object TvServerFinder {
         }
     }
 
+    /** Apps installed by the user (where a provider's TV app would be). */
+    fun userApps(ctx: Context): List<Pair<String, String>> {
+        val pm = ctx.packageManager
+        return pm.getInstalledApplications(0)
+            .filter { (it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0 || it.packageName.lowercase().let { p -> "mol" in p || "mytv" in p } }
+            .filter { !it.packageName.startsWith("com.remotedesk") && SKIP_APPS.none { s -> it.packageName.startsWith(s) } }
+            .map { it.packageName to pm.getApplicationLabel(it).toString() }
+            .sortedBy { it.second.lowercase() }
+    }
+
+    /**
+     * Looks inside an app's own install file for server addresses (providers often build
+     * the address into their app), then has the TV helper test them.
+     */
+    fun startScanApp(ctx: Context, pkg: String) {
+        if (running) return
+        running = true
+        result = null
+        val app = ctx.applicationContext
+        Thread {
+            result = try {
+                scanApp(app, pkg)
+            } catch (e: Exception) {
+                Log.w(TAG, "Scan failed", e)
+                "Couldn't read that app: ${e.message}"
+            }
+            status = null
+            running = false
+        }.start()
+    }
+
+    private fun scanApp(ctx: Context, pkg: String): String {
+        status = "Reading the app…"
+        val info = ctx.packageManager.getApplicationInfo(pkg, 0)
+        val files = listOfNotNull(info.sourceDir) + (info.splitSourceDirs?.toList() ?: emptyList())
+        val urlRe = Regex("(https?)://([A-Za-z0-9.-]+\\.[A-Za-z]{2,}|\\d{1,3}(?:\\.\\d{1,3}){3})(:\\d{2,5})?")
+        val found = LinkedHashSet<String>()
+        for (path in files) {
+            java.util.zip.ZipFile(path).use { zip ->
+                for (entry in zip.entries()) {
+                    val n = entry.name
+                    if (entry.isDirectory || entry.size > 40L * 1024 * 1024) continue
+                    if (!(n.endsWith(".dex") || n == "resources.arsc" || n.endsWith(".xml") || n.startsWith("assets/") || n.endsWith(".json") || n.endsWith(".properties"))) continue
+                    val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                    // Plain text and UTF-16 (used in some resources).
+                    val texts = listOf(String(bytes, Charsets.ISO_8859_1), String(bytes, Charsets.UTF_16LE))
+                    for (t in texts) for (m in urlRe.findAll(t)) {
+                        val host = m.groupValues[2].lowercase()
+                        if (IGNORE_HOSTS.any { host == it || host.endsWith(".$it") }) continue
+                        found += "${m.groupValues[1]}://$host${m.groupValues[3]}"
+                    }
+                }
+            }
+        }
+        Log.i(TAG, "Addresses in $pkg: ${found.size}")
+        if (found.isEmpty()) return "No server addresses found inside that app. It may fetch them online, so try the other search, or ask your provider for the \"Xtream DNS\"."
+        val candidates = found.toList().take(60)
+        status = "Testing ${candidates.size} addresses found in the app…"
+        val reply = TvBridge.probe(ctx, candidates)
+        val ok = reply.optString("found")
+        return if (ok.isNotEmpty()) {
+            "Found it: $ok\n\nRemote Desk TV now uses this server. On the iPhone, go to the TV tab → ⋯ → Reload channels."
+        } else {
+            "Found ${candidates.size} addresses in the app, but none is a login server that accepts your login. Ask your provider for the \"Xtream DNS / server URL\"."
+        }
+    }
+
+    private val SKIP_APPS = listOf("com.google", "com.android", "com.surfshark", "org.videolan", "com.mxtech", "com.netflix", "com.amazon", "com.disney")
+
     private val IGNORE_HOSTS = listOf(
         "google.com", "googleapis.com", "gstatic.com", "android.com", "googlevideo.com", "doubleclick.net",
         "facebook.com", "crashlytics.com", "firebaseio.com", "app-measurement.com", "surfshark.com",
-        "ipify.org", "w3.org", "apache.org", "xmlpull.org", "schemas.android.com", "example.com",
+        "ipify.org", "w3.org", "apache.org", "xmlpull.org", "schemas.android.com", "example.com", "github.com", "jetbrains.com", "kotlinlang.org", "exoplayer.dev", "googlesource.com", "mozilla.org", "openssl.org", "apple.com", "microsoft.com", "adobe.com", "youtube.com", "twitter.com", "instagram.com", "bit.ly", "goo.gl",
         "tmdb.org", "themoviedb.org", "imdb.com",
     )
 
