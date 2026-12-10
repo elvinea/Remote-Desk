@@ -60,7 +60,13 @@ final class FramedConnection {
         tcp.noDelay = true
         tcp.connectionTimeout = 8
 
-        connection = NWConnection(to: endpoint, using: NWParameters(tls: tls, tcp: tcp))
+        let params = NWParameters(tls: tls, tcp: tcp)
+        // IPv4 only: home hosts are reached over IPv4, and Tailscale only routes the
+        // home IPv4 subnet, so the address we remember must be IPv4 to work away from home.
+        if let ip = params.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options {
+            ip.version = .v4
+        }
+        connection = NWConnection(to: endpoint, using: params)
     }
 
     private let pinResult: PinResult
@@ -71,10 +77,12 @@ final class FramedConnection {
         guard case let .hostPort(host, port)? = connection.currentPath?.remoteEndpoint else { return nil }
         switch host {
         case let .ipv4(addr):
-            return "\(addr):\(port.rawValue)"
-        case let .ipv6(addr):
-            // Link-local IPv6 isn't useful as a saved fallback; skip it.
-            return addr.isLinkLocal ? nil : "[\(addr)]:\(port.rawValue)"
+            // Drop any "%en0"-style interface scope, so the address works over mobile data too.
+            let ip = "\(addr)".split(separator: "%").first.map(String.init) ?? "\(addr)"
+            return "\(ip):\(port.rawValue)"
+        case .ipv6:
+            // Never remember IPv6: it isn't routed over Tailscale, so away from home it fails.
+            return nil
         default:
             return nil
         }
