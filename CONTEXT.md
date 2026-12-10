@@ -39,6 +39,8 @@ Read this first when picking the project back up.
 - Android builds now signed with committed `android-host/remotedesk-debug.keystore` so updates keep identity/pairing.
 - Surfshark on the box: Remote Desk Host must be in Bypasser (VPN blocks LAN inbound); app also binds to the home network.
 - [ ] PC viewer (built, needs testing): separate `windows-viewer/` app — Bonjour list, pair by 6-digit code (cert pinned by id prefix, then full fingerprint), ffmpeg decode → GDI draw, NAudio sound, mouse abs/buttons/wheel, keys incl. L/R modifiers, multi-screen, fullscreen. Will be blocked by Smart App Control on James's main PC until signing is sorted.
+- [ ] TV relay (built, needs testing): box app 0.8.0 stores the IPTV (Xtream) login encrypted on the box, downloads live TV through the VPN only (checked by comparing public IPs via the VPN vs home network; blocks if not via VPN), cuts the MPEG-TS into HLS segments on keyframes, and serves them to the iPhone over the paired TLS connection (kind 4 frames). iPhone 0.8.0 has a TV tab; a local 127.0.0.1 HTTP relay feeds AVPlayer. Logos are fetched by the box too. Limits: HEVC channels not playable yet; one channel at a time.
+- Away from home: Tailscale, Pi 3 "remotepi" (user elvin, 192.168.0.200) as subnet router for 192.168.0.0/24. iPhone 0.7.2 only saves IPv4 addresses (IPv6 broke away-from-home).
 - [ ] Phase 8: away from home (port forward + DuckDNS + hardening)
 - [ ] Phase 9: polish
 - Android testing deferred by James until Windows → iPhone works
