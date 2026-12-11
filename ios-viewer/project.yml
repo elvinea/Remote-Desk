@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.8.0"
-    CURRENT_PROJECT_VERSION: "10"
+    MARKETING_VERSION: "0.8.1"
+    CURRENT_PROJECT_VERSION: "11"
 targets:
   RemoteDesk:
     type: application
@@ -32,8 +32,6 @@ targets:
         NSCameraUsageDescription: Remote Desk scans the pairing QR code shown on your PC or Android box.
         NSFaceIDUsageDescription: Remote Desk uses Face ID to lock access to your devices.
         UIFileSharingEnabled: true
-        NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true
         LSSupportsOpeningDocumentsInPlace: true
     settings:
       base:

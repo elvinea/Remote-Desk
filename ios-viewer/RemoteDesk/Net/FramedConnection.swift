@@ -12,8 +12,6 @@ final class FramedConnection {
         case message([String: Any])
         case video(Data, isKey: Bool)
         case audio(Data)
-        /// Reply to a TV request: request id, HTTP-style status, content type, body.
-        case tv(rid: UInt32, status: Int, contentType: String, body: Data)
         case closed(FailureReason?)
     }
 
@@ -187,17 +185,6 @@ final class FramedConnection {
             case 2:
                 // [format][PCM]; format 1 = s16le stereo 48 kHz
                 if data.first == 1 { self.emit(.audio(data.dropFirst())) }
-            case 4:
-                // [u32 rid][u16 status][u8 type length][type][body]
-                let b = [UInt8](data.prefix(7))
-                guard b.count == 7 else { self.finish(.badData); return }
-                let rid = UInt32(b[0]) << 24 | UInt32(b[1]) << 16 | UInt32(b[2]) << 8 | UInt32(b[3])
-                let status = Int(b[4]) << 8 | Int(b[5])
-                let typeLen = Int(b[6])
-                guard data.count >= 7 + typeLen else { self.finish(.badData); return }
-                let start = data.startIndex
-                let type = String(decoding: data[(start + 7)..<(start + 7 + typeLen)], as: UTF8.self)
-                self.emit(.tv(rid: rid, status: status, contentType: type, body: Data(data[(start + 7 + typeLen)...])))
             default:
                 break // unknown kinds from newer hosts are ignored
             }

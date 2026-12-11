@@ -39,7 +39,6 @@ class HostServer(
     private var server: ServerSocket? = null
     private val sessions = CopyOnWriteArrayList<Session>()
     private val failures = ConcurrentHashMap<InetAddress, Pair<Int, Long>>()
-    private val tvPool = java.util.concurrent.Executors.newFixedThreadPool(4)
     @Volatile private var running = false
 
     val connectedNames: List<String> get() = sessions.map { it.deviceName }
@@ -205,39 +204,6 @@ class HostServer(
                 "startAudio" -> startAudio()
                 "stopAudio" -> stopAudio()
                 "bye" -> close()
-                "tvInfo" -> tv { send(TvBridge.info(context)) }
-                "tvList" -> tv { send(TvBridge.list(context)) }
-                "tvGet" -> {
-                    val rid = msg.optInt("rid")
-                    val path = msg.optString("path")
-                    tv { sendTv(rid, TvBridge.get(context, path)) }
-                }
-                "tvStop" -> tv { TvBridge.stop(context) }
-            }
-        }
-
-        /** TV work does network calls, so it runs off the reading thread. */
-        private fun tv(work: () -> Unit) {
-            tvPool.execute {
-                if (closed) return@execute
-                try {
-                    work()
-                } catch (e: Exception) {
-                    Log.w(TAG, "TV: $e")
-                    send(JSONObject().put("type", "tvError").put("reason", e.message ?: "Something went wrong on the box."))
-                }
-            }
-        }
-
-        /** Kind 4: [u32 request id][u16 status][u8 type length][content type][body]. */
-        private fun sendTv(rid: Int, r: TvBridge.Reply) {
-            val type = r.contentType.toByteArray().take(255).toByteArray()
-            val prefix = java.nio.ByteBuffer.allocate(7 + type.size)
-                .putInt(rid).putShort(r.status.toShort()).put(type.size.toByte()).put(type).array()
-            try {
-                synchronized(output) { Frames.write(output, Frames.TV, prefix, r.body) }
-            } catch (_: Exception) {
-                close()
             }
         }
 
@@ -336,5 +302,5 @@ class HostServer(
 }
 
 object BuildConfigVersion {
-    const val NAME = "0.8.2"
+    const val NAME = "0.8.3"
 }

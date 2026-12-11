@@ -16,4 +16,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "RemoteDeskAndroidHost"
 include(":app")
-include(":tv")

@@ -330,9 +330,6 @@ final class HostClient: ObservableObject {
                     self.handle(msg)
                 }
 
-            case .tv:
-                break // TV replies use their own connection (TvClient)
-
             case let .closed(reason):
                 let message: String
                 switch reason {

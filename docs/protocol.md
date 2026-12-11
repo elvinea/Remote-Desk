@@ -113,10 +113,3 @@ Same protocol, `hostKind: "android"`. Built as a normal app (Android 10+, no roo
 | Sound | `AudioPlaybackCapture` (apps that opt out, e.g. some streaming apps, stay silent) |
 | Input | Accessibility service: on-screen cursor, tap, long press (right click), swipe (drag/scroll), Back/Home/Recents, text into focused fields, media/volume keys. Arbitrary key presses and controllers aren't possible without root |
 | Permission prompts | Screen capture: once per "Start hosting" on the box. Control: turn on "Remote Desk control" in Accessibility settings once |
-
-
-## TV relay (Android host 0.8.0+)
-
-JSON from viewer: `tvInfo` → `{type:tvInfo, configured, ok, viaVpn, message}`; `tvList` → `{type:tvList, categories:[{id,name}], channels:[{id,name,cat,num,icon?}]}`;
-`tvGet {rid, path}` → kind 4 frame `[u32 rid][u16 status][u8 typeLen][type][body]`; `tvStop`. Errors: `{type:tvError, reason}`.
-Paths: `live/<id>/index.m3u8`, `live/<id>/<seq>.ts`, `icon?u=<url-encoded logo URL>` (only logos from the last channel list).
