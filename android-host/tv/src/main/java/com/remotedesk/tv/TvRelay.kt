@@ -390,7 +390,6 @@ object TvRelay {
             var pre = "no answer"
             val looksXtream = try {
                 val conn = TvNet.open(ctx, "$server/player_api.php", 5000)
-                conn.connectTimeout = 5000
                 val code = conn.responseCode
                 val body = (conn.errorStream ?: try { conn.inputStream } catch (_: Exception) { null })
                     ?.use { readLimited(it, 64 * 1024) }?.toString(Charsets.UTF_8).orEmpty()
@@ -405,7 +404,6 @@ object TvRelay {
             }
             val result = try {
                 val conn = TvNet.open(ctx, "$server/player_api.php?username=${enc(login.user)}&password=${enc(login.pass)}", 6000)
-                conn.connectTimeout = 5000
                 val code = conn.responseCode
                 if (code != 200) "HTTP $code" else {
                     val o = JSONObject(conn.inputStream.use { readLimited(it, 1024 * 1024) }.toString(Charsets.UTF_8))
