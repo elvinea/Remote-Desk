@@ -198,18 +198,31 @@ object TvNet {
         return result
     }
 
-    /** Opens a provider URL through the checked route. Throws if the route isn't allowed. */
+    /**
+     * Opens a provider URL through the checked route. Throws if the route isn't allowed.
+     * Follows redirects itself (Android won't follow http → https on its own), staying on the same route.
+     */
     fun open(ctx: Context, url: String, readTimeoutMs: Int): HttpURLConnection {
         val c = last?.takeIf { System.currentTimeMillis() - it.at < 10 * 60_000 } ?: check(ctx)
         if (!c.ok) throw IOException(c.message)
         val network = if (c.viaVpn) vpnNetwork(ctx) ?: throw IOException("The VPN went away. Check Surfshark on the box.") else homeNetwork(ctx)
-        val u = URL(url)
-        val conn = (network?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
-        conn.connectTimeout = 10_000
-        conn.readTimeout = readTimeoutMs
-        conn.instanceFollowRedirects = true
-        conn.setRequestProperty("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
-        return conn
+        var target = URL(url)
+        repeat(6) {
+            val conn = (network?.openConnection(target) ?: target.openConnection()) as HttpURLConnection
+            conn.connectTimeout = 10_000
+            conn.readTimeout = readTimeoutMs
+            conn.instanceFollowRedirects = false
+            conn.setRequestProperty("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
+            val code = conn.responseCode
+            if (code in 300..399 && code != 304) {
+                val location = conn.getHeaderField("Location") ?: return conn
+                conn.disconnect()
+                target = URL(target, location)
+                return@repeat
+            }
+            return conn
+        }
+        throw IOException("The provider redirected too many times.")
     }
 
     private fun publicIp(network: Network): String? = try {

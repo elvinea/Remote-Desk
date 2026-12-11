@@ -29,7 +29,7 @@ class TvActivity : Activity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(pad, pad, pad, pad)
         }
-        layout.addView(TextView(this).apply { text = "Remote Desk TV 0.1.3"; textSize = 24f })
+        layout.addView(TextView(this).apply { text = "Remote Desk TV 0.1.4"; textSize = 24f })
         layout.addView(TextView(this).apply {
             textSize = 14f
             setPadding(0, pad / 2, 0, 0)
