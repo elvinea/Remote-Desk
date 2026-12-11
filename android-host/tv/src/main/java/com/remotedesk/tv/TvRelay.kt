@@ -434,7 +434,10 @@ object TvRelay {
 
     private fun getText(ctx: Context, url: String): String {
         val conn = TvNet.open(ctx, url, 30_000)
-        if (conn.responseCode != 200) throw IOException("The provider returned HTTP ${conn.responseCode}.")
+        if (conn.responseCode != 200) {
+            val u = conn.url
+            throw IOException("The provider returned HTTP ${conn.responseCode} (from ${u.protocol}://${u.host}${if (u.port != -1) ":${u.port}" else ""}${u.path}).")
+        }
         return conn.inputStream.use { readLimited(it, 64 * 1024 * 1024) }.toString(Charsets.UTF_8)
     }
 
