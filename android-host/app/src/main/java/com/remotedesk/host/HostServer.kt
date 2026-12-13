@@ -302,5 +302,5 @@ class HostServer(
 }
 
 object BuildConfigVersion {
-    const val NAME = "0.8.3"
+    const val NAME = "0.8.4"
 }

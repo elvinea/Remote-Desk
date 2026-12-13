@@ -41,6 +41,9 @@ class MainActivity : Activity() {
     private lateinit var controlButton: Button
     private lateinit var devicesButton: Button
     private lateinit var adbButton: Button
+    private lateinit var testButton: Button
+    private var lifecycleResumed = false
+    @Volatile private var testResult: Pair<java.io.File?, String?>? = null
     private lateinit var qrImage: ImageView
     private lateinit var qrText: TextView
     private var pairing: PairingSession? = null
@@ -74,7 +77,8 @@ class MainActivity : Activity() {
         controlButton = button("Turn on control (Accessibility)") { openAccessibilitySettings() }
         adbButton = button("Set up full control (ADB, no PC)") { showAdbSetup() }
         devicesButton = button("Paired devices") { showDevices() }
-        listOf(hostButton, pairButton, controlButton, adbButton, devicesButton).forEach { layout.addView(it) }
+        testButton = button("Test: can ADB see film video?") { startCaptureTest() }
+        listOf(hostButton, pairButton, controlButton, adbButton, devicesButton, testButton).forEach { layout.addView(it) }
 
         qrImage = ImageView(this).apply { visibility = View.GONE }
         qrText = TextView(this).apply { textSize = 18f; gravity = Gravity.CENTER; visibility = View.GONE }
@@ -93,11 +97,14 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        lifecycleResumed = true
         handler.post(refresher)
+        showCaptureResult()
     }
 
     override fun onPause() {
         super.onPause()
+        lifecycleResumed = false
         handler.removeCallbacks(refresher)
     }
 
@@ -105,6 +112,50 @@ class MainActivity : Activity() {
         text = label
         isAllCaps = false
         setOnClickListener { onClick() }
+    }
+
+    private fun startCaptureTest() {
+        AlertDialog.Builder(this)
+            .setTitle("Green screen test")
+            .setMessage("After you press Start you have 25 seconds:\n\n1. Press Home and start a film that goes green in Remote Desk.\n2. Leave it playing.\n3. Come back here after about 30 seconds.\n\nThe box then shows the screenshot it took. If you can see the film in it, there's a way to fix the green screen inside Remote Desk.")
+            .setPositiveButton("Start") { _, _ ->
+                testButton.isEnabled = false
+                Thread {
+                    for (left in 25 downTo 1) {
+                        runOnUiThread { testButton.text = "Taking a screenshot in ${left}s…" }
+                        Thread.sleep(1000)
+                    }
+                    val file = java.io.File(cacheDir, "capture_test.png").apply { delete() }
+                    val error = AdbBridge.captureTest(this, file)
+                    testResult = (if (file.exists()) file else null) to error
+                    runOnUiThread {
+                        testButton.isEnabled = true
+                        testButton.text = "Test: can ADB see film video?"
+                        showCaptureResult()
+                    }
+                }.start()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showCaptureResult() {
+        val (file, error) = testResult ?: return
+        if (!lifecycleResumed) return
+        testResult = null
+        if (file == null) {
+            AlertDialog.Builder(this).setTitle("Green screen test").setMessage(error ?: "No screenshot.").setPositiveButton("OK", null).show()
+            return
+        }
+        val img = ImageView(this).apply {
+            setImageBitmap(android.graphics.BitmapFactory.decodeFile(file.path))
+            adjustViewBounds = true
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Can you see the film in this screenshot?")
+            .setView(img)
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     private fun refresh() {

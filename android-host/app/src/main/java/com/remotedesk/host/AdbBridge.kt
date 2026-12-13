@@ -92,6 +92,23 @@ object AdbBridge {
     }
 
     /** Sends one key press (Android key code). Fire-and-forget. */
+    /**
+     * Test: takes a screenshot through ADB (as the box's shell, not as an app) and copies it
+     * into [dst]. Shows whether the shell can see video that normal screen capture can't.
+     */
+    fun captureTest(context: Context, dst: java.io.File): String? = try {
+        val d = dadb ?: if (wasSetUp(context)) connectBlocking(context.applicationContext) else return "Set up full control (ADB) first."
+        val remote = "/data/local/tmp/remotedesk_test.png"
+        d.shell("screencap -p $remote")
+        d.pull(dst, remote)
+        d.shell("rm -f $remote")
+        null
+    } catch (e: Exception) {
+        Log.w(TAG, "Capture test failed: $e")
+        dadb = null
+        e.message ?: "Capture test failed."
+    }
+
     fun keyEvent(code: Int) = run("input keyevent $code")
 
     /** Types text (for when no text field is focused for the accessibility route). */
