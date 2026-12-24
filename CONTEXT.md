@@ -42,6 +42,8 @@ Read this first when picking the project back up.
 - Away from home: WORKING via Tailscale, Pi 3 "remotepi" (user elvin, 192.168.0.200) as subnet router for 192.168.0.0/24. iPhone only saves IPv4 addresses (IPv6 broke away-from-home).
 - TV relay (box downloads IPTV and passes it to the phone) was tried and ROLLED BACK (Dec 2026): provider line is locked to MyTVOnline (player_api 401) and the Vision TV app uses a private Nitrix API. Versions bumped (host 0.8.3 / iPhone 0.8.1) so the rollback installs over the TV builds.
 - Green screen on some films in the Hosts view = video on the box's hardware overlay layer (can't be captured unrooted). VLC "Disabled" HW accel = ~10 fps; his own Formuler Player app draws video in a TextureView, which is capturable.
+- Known limit (accepted for now): away from home fails on Wi-Fi networks that also use 192.168.0.x (phone looks locally, not via Tailscale). Planned fix if wanted: Pi forwards ports on its Tailscale IP 100.65.126.98 (47800 → box, 47801 → PC) + an "Away address" per host in the iPhone app.
+- [ ] NEXT (James wants this when back): auto wake — wake the PC (Wake-on-LAN, e.g. sent from the Pi) and the Formuler box from the iPhone app before connecting.
 - [ ] Phase 8: away from home (port forward + DuckDNS + hardening)
 - [ ] Phase 9: polish
 - Android testing deferred by James until Windows → iPhone works
